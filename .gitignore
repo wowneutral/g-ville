@@ -1,0 +1,5 @@
+.godot/
+tex/pbr/
+assets/ph/
+*.tmp
+/build/

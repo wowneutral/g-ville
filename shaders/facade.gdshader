@@ -1,0 +1,80 @@
+shader_type spatial;
+// UV = (meters along wall, meters up); UV2 = (seed, building height); COLOR.rgb = wall tint, COLOR.a = style/10
+// styles: 0 brick, 1 brick2, 2 glass, 3 glass2, 4 stucco, 5 stucco2, 6 apt, 7 store, 8 house
+uniform sampler2D brick_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D brick_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+global uniform float night;
+varying vec3 wnrm;
+varying vec3 wpos;
+
+void vertex() { wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+
+void fragment() {
+	int style = int(COLOR.a * 10.0 + 0.5);
+	float seed = UV2.x, bh = UV2.y;
+	vec3 wall = COLOR.rgb;
+	float n = texture(noise_tex, wpos.xz * 0.05 + wpos.y * 0.03).r;
+	if (wnrm.y > 0.6) { // roof
+		float g = texture(noise_tex, wpos.xz * 0.5).r;
+		ALBEDO = vec3(0.23, 0.23, 0.24) * (0.7 + 0.5 * g);
+		ROUGHNESS = 0.95;
+	} else if (wnrm.y < -0.6) {
+		ALBEDO = vec3(0.2);
+	} else {
+		bool glass = style == 2 || style == 3;
+		float cw = glass ? 2.6 : (style == 8 ? 3.4 : 3.2);
+		float ch = style == 8 ? 2.9 : 3.5;
+		vec2 cell = vec2(UV.x / cw, (UV.y - 0.4) / ch);
+		vec2 id = floor(cell), f = fract(cell);
+		float wx0 = glass ? 0.04 : 0.2, wx1 = glass ? 0.96 : 0.8, wy0 = glass ? 0.05 : 0.28, wy1 = glass ? 0.95 : 0.84;
+		if (style == 8) { wx0 = 0.3; wx1 = 0.7; wy0 = 0.3; wy1 = 0.8; }
+		bool ground = UV.y < 4.2 && (style == 7 || style == 6 || style == 4);
+		float win = step(wx0, f.x) * step(f.x, wx1) * step(wy0, f.y) * step(f.y, wy1);
+		if (ground) { float gf = fract(UV.x / 7.0); win = step(0.05, gf) * step(gf, 0.95) * step(0.3, UV.y) * step(UV.y, 3.6); }
+		if (UV.y > bh - 1.2 || cell.y < 0.0) win = 0.0;
+		if (style == 8 && id.y >= 1.0 && UV.y > bh - 0.4) win = 0.0;
+		// house: one door per facade
+		float r = h21(id + seed * 17.0);
+		vec3 base;
+		vec3 nm = vec3(0.5, 0.5, 1.0);
+		if (style <= 1) {
+			vec2 buv = vec2(UV.x, UV.y) * 0.42;
+			base = texture(brick_albedo, buv).rgb * wall * 1.7;
+			nm = texture(brick_normal, buv).rgb;
+		} else if (style == 8) {
+			float sid = fract(UV.y * 5.0);
+			base = wall * (0.88 + 0.12 * smoothstep(0.0, 0.15, sid));
+		} else {
+			base = wall * (0.82 + 0.3 * n);
+			if (glass) base = wall * 0.55;
+		}
+		// floor bands / sills
+		float sill = (1.0 - step(0.06, abs(f.y - wy0 + 0.03))) * step(wx0 - 0.05, f.x) * step(f.x, wx1 + 0.05);
+		if (!glass && style != 8) base *= 1.0 - 0.25 * sill;
+		if (glass) base *= 1.0 - 0.5 * (1.0 - step(0.04, f.y));
+		// dirt at the bottom, darker near ground
+		base *= mix(0.72, 1.0, smoothstep(0.0, 2.5, UV.y));
+		if (UV.y < 0.7 && style != 8) base = vec3(0.32, 0.31, 0.3) * (0.8 + 0.3 * n); // stone plinth
+		if (win > 0.5) {
+			float lit = step(0.5, r) * night * (glass ? 0.8 : 1.0);
+			vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), step(0.85, r));
+			float blind = step(0.75, fract(r * 7.3)) * step(f.y, mix(wy0, wy1, 0.55 + 0.4 * fract(r * 3.1)));
+			vec3 inside = mix(vec3(0.02, 0.025, 0.03), vec3(0.16, 0.15, 0.13), blind) * (0.6 + 0.8 * fract(r * 11.0));
+			if (ground) inside = vec3(0.05, 0.05, 0.05) + vec3(0.25, 0.2, 0.12) * step(0.4, r);
+			ALBEDO = glass ? mix(vec3(0.05, 0.08, 0.1), inside, 0.3) : inside;
+			METALLIC = glass ? 0.7 : 0.15;
+			ROUGHNESS = glass ? 0.03 : 0.08;
+			SPECULAR = 0.6;
+			EMISSION = warm * lit * (1.6 + 1.6 * fract(r * 5.7)) * (1.0 - blind * 0.5) + (ground ? vec3(1.0, 0.85, 0.6) * night * 1.2 : vec3(0.0));
+		} else {
+			if (glass) base = vec3(0.12, 0.13, 0.14);
+			ALBEDO = base;
+			ROUGHNESS = glass ? 0.35 : 0.88;
+			METALLIC = glass ? 0.8 : 0.0;
+			NORMAL_MAP = nm;
+		}
+	}
+}
