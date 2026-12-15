@@ -111,7 +111,7 @@ func _apply_env() -> void:
 		var sky = Sky.new(); var pm = ProceduralSkyMaterial.new()
 		pm.sky_top_color = cfg.sky_top; pm.sky_horizon_color = cfg.get("sky_hor", cfg.sky_top); pm.ground_horizon_color = cfg.get("sky_hor", cfg.sky_top); pm.ground_bottom_color = cfg.get("bg", Color.BLACK)
 		pm.sun_angle_max = 0.0 if not cfg.get("sun", false) else 30.0; sky.sky_material = pm; env.sky = sky; env.background_mode = Environment.BG_SKY
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = cfg.get("amb_col", Color(0.8, 0.75, 0.5)); env.ambient_light_energy = cfg.get("amb_e", 0.4)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_sky_contribution = 0.0; env.ambient_light_color = cfg.get("amb_col", Color(0.8, 0.75, 0.5)); env.ambient_light_energy = cfg.get("amb_e", 0.4)
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = cfg.get("exposure", 1.0)
 	env.fog_enabled = true; env.fog_light_color = cfg.get("fog_col", Color(0.5, 0.45, 0.3)); env.fog_density = cfg.get("fog", 0.02); env.fog_sky_affect = 0.3
 	env.volumetric_fog_enabled = cfg.get("vfog", 0.0) > 0.0; env.volumetric_fog_density = cfg.get("vfog", 0.0); env.volumetric_fog_albedo = cfg.get("fog_col", Color(0.5, 0.45, 0.3)); env.volumetric_fog_length = 64.0

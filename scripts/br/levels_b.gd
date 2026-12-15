@@ -303,7 +303,7 @@ static func _l23(B, ctx) -> void:
 # 24 — The Moon
 static func _l24(B, ctx) -> void:
 	var S = 64.0; var k: Vector2i = ctx.k
-	var reg = Kit.pbr("Ground068", Color(0.62, 0.62, 0.62), 0.08)
+	var reg = Kit.pbr("Concrete046", Color(0.78, 0.78, 0.8), 0.06)
 	_ground(B, S, reg)
 	for i in ctx.rng.randi_range(1, 4):
 		var c = Vector3(ctx.rng.randf_range(8, 56), 0, ctx.rng.randf_range(8, 56)); var r = ctx.rng.randf_range(3, 9)

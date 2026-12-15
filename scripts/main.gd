@@ -113,6 +113,68 @@ func _test(kind: String) -> void:
 		var md = 1e9
 		for cp in ai.cops: md = min(md, cp.global_position.distance_to(game.ppos()))
 		print("cops ", ai.cops.size(), " nearest ", snappedf(md, 0.1), " wanted ", game.wanted, " mode ", game.mode)
+	elif kind == "mat":
+		var Kit = preload("res://scripts/br/kit.gd"); Kit.noise_tex = world.noise_tex
+		var base = Vector3(0, -1000, 0)
+		var ids = ["Ground068", "Rock058", "PavingStones138", "Concrete046"]
+		for i in 4:
+			var mi = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(4, 4); mi.mesh = pm; mi.material_override = Kit.pbr(ids[i], Color(0.62, 0.62, 0.62), 0.1); mi.position = base + Vector3(-6 + i * 4.2, 0, 0); add_child(mi)
+		var dl = DirectionalLight3D.new(); add_child(dl); dl.rotation_degrees = Vector3(-50, 30, 0); dl.light_energy = 2.0
+		var envx = Environment.new(); envx.background_mode = Environment.BG_COLOR; envx.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; envx.ambient_light_energy = 0.2
+		game.cam.environment = envx; envc.enter_interior(); game.set_process(false); hud.visible = false
+		game.cam.global_position = base + Vector3(0, 6, 7); game.cam.look_at(base)
+		await _frames(nf); await _shot("mat"); get_tree().quit(); return
+	elif kind == "pz":
+		var pz = game.pz
+		game.body.global_position = pz.entrance; await _frames(2)
+		pz.enter(); await _frames(nf); await _shot("pz_menu")
+		pz._start_night(1)
+		var views = [["pz_lobby", Vector3(0, 0.2, -25), PI, 0.08], ["pz_atrium", Vector3(-12, 0.2, -10), PI * 0.82, 0.12], ["pz_stage", Vector3(-6, 0.2, 18), PI * 0.95, 0.05], ["pz_arcade", Vector3(-26, 0.2, -6), PI * 0.85, 0.0],
+			["pz_dining", Vector3(24, 0.2, -6), PI * 1.2, 0.0], ["pz_parts", Vector3(20, 0.2, 33), PI * 0.8, -0.05], ["pz_kitchen", Vector3(24, 0.2, 16), PI * 1.25, -0.05]]
+		for v in views:
+			game.body.global_position = pz.PZ + v[1]; pz.yaw = v[2]; pz.pitch = v[3]
+			for b in pz.bots: b.n.position = v[1] + Vector3(sin(v[2]) * -7.0, 0, cos(v[2]) * -7.0); b.state = "patrol"; b.path = []
+			for i in nf: await get_tree().process_frame
+			await _shot(v[0])
+		pz.flash_on = true; game.body.global_position = pz.PZ + Vector3(-31, 0.2, -2); pz.yaw = PI; pz.pitch = 0.0
+		for b in pz.bots: b.n.position = Vector3(-31, 0, 5); b.n.yaw = PI; b.state = "patrol"; b.path = [Vector3(-31, 0, 5)]
+		for i in nf: await get_tree().process_frame
+		await _shot("pz_flashlight")
+		pz._scare(pz.bots[0])
+		for i in 8: await get_tree().process_frame
+		await _shot("pz_jumpscare")
+		pz._start_night(3); await _frames(nf); pz.cam_yaw = 0.2; await _frames(nf); await _shot("pz_office")
+		pz.cam_up = true; pz.cam_i = 0; await _frames(nf); await _shot("pz_cam")
+		pz.cam_up = false; pz._start_night(5); for i in nf * 2: await get_tree().process_frame
+		await _shot("pz_boss")
+		get_tree().quit(); return
+	elif kind == "anims":
+		var A = preload("res://scripts/pz/animatronic.gd")
+		var base = Vector3(0, -1600, 300)
+		var fl = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(30, 30); fl.mesh = pm; var fm = StandardMaterial3D.new(); fm.albedo_color = Color(0.1, 0.1, 0.12); fm.roughness = 0.2; fl.material_override = fm; fl.position = base; add_child(fl)
+		var envx = Environment.new(); envx.background_mode = Environment.BG_COLOR; envx.background_color = Color(0.02, 0.01, 0.03); envx.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; envx.ambient_light_color = Color(0.5, 0.4, 0.6); envx.ambient_light_energy = 0.25; envx.tonemap_mode = Environment.TONE_MAPPER_AGX; envx.glow_enabled = true; envx.ssao_enabled = true; envx.ssr_enabled = true
+		game.cam.environment = envx; envc.enter_interior(); game.set_process(false); hud.visible = false
+		var key = SpotLight3D.new(); key.position = base + Vector3(2, 6, 6); key.look_at_from_position(key.position, base + Vector3(0, 1, 0)); key.spot_angle = 40; key.light_energy = 14; key.spot_range = 20; key.shadow_enabled = true; key.light_color = Color(1, 0.9, 0.8); add_child(key)
+		var rim = OmniLight3D.new(); rim.position = base + Vector3(-3, 3, -3); rim.light_color = Color(0.7, 0.3, 1); rim.light_energy = 3; rim.omni_range = 10; add_child(rim)
+		var bots = []
+		var kinds = ["glenn", "laith", "gator", "shadow"]
+		for i in 4:
+			var b = A.new(); add_child(b); b.setup(kinds[i]); b.position = base + Vector3(-3.3 + i * 2.2, 0, 0); bots.append(b)
+		game.cam.global_position = base + Vector3(0, 1.7, 6.2); game.cam.look_at(base + Vector3(0, 1.3, 0)); game.cam.fov = 55
+		for i in nf:
+			for b in bots: b.tick(0.033, game.cam.global_position)
+			await get_tree().process_frame
+		await _shot("anims")
+		bots[0].position = base + Vector3(0, 0, 4.2); bots[0].yaw = 0.0
+		for b in bots.slice(1): b.visible = false
+		for i in nf:
+			bots[0].jumpscare_pose(1.0); bots[0].tick(0.033, game.cam.global_position); await get_tree().process_frame
+		await _shot("anim_scare")
+		bots[0].visible = false; bots[2].visible = true; bots[2].position = base + Vector3(0, 0, 3.0); bots[2].speed = 3.5; bots[2].yaw = 0.6
+		for i in nf:
+			bots[2].tick(0.05, game.cam.global_position); await get_tree().process_frame
+		await _shot("anim_walk")
+		get_tree().quit(); return
 	elif kind == "levels":
 		var lv = OS.get_environment("LV").split(",")
 		await _frames(4)
@@ -123,7 +185,9 @@ func _test(kind: String) -> void:
 			for i in nf * 2: await get_tree().process_frame
 			game.cam_yaw = 0.7; game.cam_pitch = -0.02
 			for i in nf: await get_tree().process_frame
-			print("LEVEL ", n, " body ", game.body.global_position, " chunks ", game.br.chunks.size(), " exits ", game.br.exits.size() if "exits" in game.br else -1, " fps ", Engine.get_frames_per_second())
+			var nm = 0
+			for ck in game.br.chunks.values(): nm += ck.get_child_count() if ck is Node else 0
+			print("LEVEL ", n, " nodes ", nm, " sun ", game.br.get_node("Sun").visible if game.br.has_node("Sun") else "none", " body ", game.body.global_position, " chunks ", game.br.chunks.size(), " exits ", game.br.exits.size() if "exits" in game.br else -1, " fps ", Engine.get_frames_per_second())
 			await _shot("lvl%02d" % int(n))
 		get_tree().quit(); return
 	elif kind == "worlds":

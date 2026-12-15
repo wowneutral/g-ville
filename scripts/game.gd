@@ -177,7 +177,7 @@ func _update_switch(dt: float) -> void:
 
 # ------------------------------------------------------------------ input
 func _unhandled_input(ev: InputEvent) -> void:
-	if pz and pz.mode in ["night", "jumpscare"] or (pz and pz.mode == "won" and mode == "fnag"): pz.handle_input(ev); return
+	if pz and pz.mode in ["night", "jumpscare", "roam", "hide", "menu"] or (pz and pz.mode == "won" and mode == "fnag"): pz.handle_input(ev); return
 	if pz and pz.mode == "won" and ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ENTER: pz.leave(); return
 	if ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mode in ["play"]:
 		cam_yaw -= ev.relative.x * sens
