@@ -5,9 +5,9 @@ var g
 var W
 var root: Control
 var map_img: Image
-var map_tex: ImageTexture
-const MAP_X0 = -920.0
-const MAP_Z0 = -800.0
+var map_tex: Texture2D
+var MAP_X0 = -920.0
+var MAP_Z0 = -800.0
 const MAP_S = 2.0   # meters per pixel
 var mini: Control
 var bigmap: Control
@@ -207,6 +207,10 @@ func _commas(n: int) -> String:
 
 # ---------------------------------------------------------------- map image
 func _build_map_image() -> void:
+	if W.OSM and ResourceLoader.exists("res://assets/map.png"):
+		MAP_X0 = W.BX0; MAP_Z0 = W.BZ0
+		map_tex = load("res://assets/map.png")
+		return
 	var N = 880
 	map_img = Image.create(N, N, false, Image.FORMAT_RGBA8)
 	map_img.fill(Color(0.17, 0.21, 0.16))
@@ -310,12 +314,14 @@ func _build_bigmap() -> void:
 	bigmap.draw.connect(_draw_big); bigmap.gui_input.connect(_big_input); bigmap.mouse_filter = Control.MOUSE_FILTER_STOP
 
 func _big_rect() -> Rect2:
-	var s: Vector2 = bigmap.size; var side: float = min(s.x, s.y) * 0.9
-	return Rect2((s - Vector2(side, side)) * 0.5, Vector2(side, side))
+	var s: Vector2 = bigmap.size; var asp = float(map_tex.get_width()) / float(map_tex.get_height())
+	var sz = Vector2(s.y * 0.9 * asp, s.y * 0.9)
+	if sz.x > s.x * 0.95: sz = Vector2(s.x * 0.95, s.x * 0.95 / asp)
+	return Rect2((s - sz) * 0.5, sz)
 
 func _draw_big() -> void:
 	bigmap.draw_rect(Rect2(Vector2.ZERO, bigmap.size), Color(0, 0, 0, 0.85))
-	var r = _big_rect(); var k = r.size.x / map_img.get_width()
+	var r = _big_rect(); var k = r.size.x / map_tex.get_width()
 	bigmap.draw_texture_rect(map_tex, r, false)
 	for d in W.D.dist:
 		var p = r.position + to_map(Vector3((float(d.x0) + float(d.x1)) * 0.5, 0, (float(d.z0) + float(d.z1)) * 0.5)) * k
@@ -335,7 +341,7 @@ func _draw_big() -> void:
 func _big_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_LEFT:
-			var r = _big_rect(); var k = r.size.x / map_img.get_width()
+			var r = _big_rect(); var k = r.size.x / map_tex.get_width()
 			var m: Vector2 = (ev.position - r.position) / k
 			g.waypoint = Vector3(MAP_X0 + m.x * MAP_S, 0, MAP_Z0 + m.y * MAP_S); g.gps_t = 0.0
 		elif ev.button_index == MOUSE_BUTTON_RIGHT: g.waypoint = null; g.gps_t = 0.0

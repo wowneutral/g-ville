@@ -19,8 +19,23 @@ var landmarks = []
 var clock_hands = []
 var ramps = []
 var body_static: StaticBody3D
+var _sb = {}
+func _sbody(p: Vector3) -> StaticBody3D:
+	if not OSM: return body_static
+	var k = Vector2i(floori(p.x / 256.0), floori(p.z / 256.0))
+	if not _sb.has(k): var b = StaticBody3D.new(); b.name = "S_%d_%d" % [k.x, k.y]; _sb[k] = b
+	return _sb[k]
 var rng = RandomNumberGenerator.new()
 var _last_night = -1.0
+var OSM = false
+var tower_pos = Vector3(-330, 49.5, 110)
+var BX0 = -900.0
+var BZ0 = -790.0
+var BX1 = 790.0
+var BZ1 = 980.0
+var _eh = {}
+const EHC = 64.0
+var astar: AStar2D
 
 func _mk_noise(normal: bool, freq: float) -> NoiseTexture2D:
 	var t = NoiseTexture2D.new(); t.width = 512; t.height = 512; t.seamless = true
@@ -45,7 +60,7 @@ func build() -> void:
 	M.road = _smat("res://shaders/road.gdshader", {noise_tex = noise_tex, noise_nrm = noise_nrm})
 	M.concrete = _smat("res://shaders/concrete.gdshader", {cement_tex = load("res://tex/cement.webp"), noise_tex = noise_tex})
 	M.facade = _smat("res://shaders/facade.gdshader", {brick_albedo = load("res://tex/brick_albedo.jpg"), brick_normal = load("res://tex/brick_normal.jpg"), noise_tex = noise_tex})
-	M.ground = _smat("res://shaders/ground.gdshader", {grass_tex = load("res://tex/grass.webp"), sand_tex = load("res://tex/sand.jpg"), noise_tex = noise_tex, noise_nrm = noise_nrm})
+	M.ground = _smat("res://shaders/ground.gdshader", {grass_tex = load("res://tex/pbr/Grass004/albedo.jpg") if ResourceLoader.exists("res://tex/pbr/Grass004/albedo.jpg") else load("res://tex/grass.webp"), grass_nrm = load("res://tex/pbr/Grass004/normal.jpg"), litter_tex = load("res://tex/pbr/Ground037/albedo.jpg"), sand_tex = load("res://tex/sand.jpg"), noise_tex = noise_tex, noise_nrm = noise_nrm})
 	M.water = _smat("res://shaders/water.gdshader", {noise_nrm = noise_nrm})
 	M.metal = _std(Color(0.32, 0.34, 0.36), 0.45, 0.7)
 	M.dark = _std(Color(0.06, 0.06, 0.07), 0.6, 0.3)
@@ -54,21 +69,38 @@ func build() -> void:
 	M.shingle = _std(Color(0.3, 0.27, 0.26), 0.9, 0.0); M.shingle.normal_enabled = true; M.shingle.normal_texture = noise_nrm; M.shingle.uv1_triplanar = true; M.shingle.uv1_scale = Vector3(0.5, 2, 0.5)
 	M.white = _std(Color(0.93, 0.91, 0.86), 0.7, 0.0)
 	M.brick = _std(Color(1, 1, 1), 0.9, 0.0); M.brick.albedo_texture = load("res://tex/brick_albedo.jpg"); M.brick.normal_enabled = true; M.brick.normal_texture = load("res://tex/brick_normal.jpg"); M.brick.uv1_triplanar = true; M.brick.uv1_scale = Vector3(0.4, 0.4, 0.4); M.brick.albedo_color = Color(1.25, 0.95, 0.85)
-	body_static = StaticBody3D.new(); body_static.name = "Static"; add_child(body_static)
-	_ground(); _roads(); _grid_init(); _frontage(); _buildings(); _houses(); _props(); _parking(); _water(); _street_trees(); _trees(); _lamps(); _signals(); _landmarks(); _ramps(); _boundary()
+	body_static = StaticBody3D.new(); body_static.name = "Static"
+	OSM = D.get("osm", false)
+	if D.has("bounds"): BX0 = float(D.bounds[0]); BZ0 = float(D.bounds[1]); BX1 = float(D.bounds[2]); BZ1 = float(D.bounds[3])
+	_edge_hash_init()
+	if D.get("osm", false): M.ground.set_shader_parameter("prairie_z", 99999.0)
+	var t0 = Time.get_ticks_msec()
+	var stages = [_ground, _roads, _grid_init]
+	if OSM: stages.append(_osm_buildings)
+	else: stages.append_array([_frontage, _buildings, _houses])
+	stages.append_array([_props, _parking, _water])
+	if not OSM: stages.append(_street_trees)
+	stages.append_array([_trees, _lamps, _signals, _landmarks, _ramps, _boundary])
+	for f in stages:
+		var ts = Time.get_ticks_msec(); f.call()
+		if OS.is_debug_build(): print("  world.", f.get_method(), " ", Time.get_ticks_msec() - ts, " ms")
+	add_child(body_static)
+	for k in _sb: add_child(_sb[k])
+	print("world built in ", Time.get_ticks_msec() - t0, " ms")
 
 func _std(c: Color, rough: float, metal: float) -> StandardMaterial3D:
 	var m = StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; m.metallic = metal; return m
 
 func _col_box(pos: Vector3, size: Vector3, rot = 0.0) -> void:
 	var cs = CollisionShape3D.new(); var b = BoxShape3D.new(); b.size = size; cs.shape = b
-	cs.position = pos; cs.rotation.y = rot; body_static.add_child(cs)
+	cs.position = pos; cs.rotation.y = rot; _sbody(pos).add_child(cs)
 
 # ---------------------------------------------------------------- ground
 func _ground() -> void:
-	var mi = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(5200, 5200); pm.subdivide_width = 8; pm.subdivide_depth = 8
-	mi.mesh = pm; mi.material_override = M.ground; mi.position = Vector3(-40, 0, 90); add_child(mi)
-	_col_box(Vector3(-40, -1, 90), Vector3(5200, 2, 5200))
+	var c = Vector3((BX0 + BX1) * 0.5, 0, (BZ0 + BZ1) * 0.5); var sz = max(BX1 - BX0, BZ1 - BZ0) + 3000.0
+	var mi = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(sz, sz); pm.subdivide_width = 16; pm.subdivide_depth = 16
+	mi.mesh = pm; mi.material_override = M.ground; mi.position = c; add_child(mi)
+	_col_box(c + Vector3(0, -1, 0), Vector3(sz, 2, sz))
 
 # ---------------------------------------------------------------- roads
 func node_pos(i: int) -> Vector3: return Vector3(nodes[i].x, 0, nodes[i].z)
@@ -114,6 +146,7 @@ func _roads() -> void:
 			var e0 = edges[int(n.e[0])]; dir = Vector3(float(e0.dx), 0, float(e0.dz)).normalized()
 		var sd = Vector3(-dir.z, 0, dir.x); var h = w * 0.5
 		_quad(st, [c - dir * h - sd * h, c - dir * h + sd * h, c + dir * h + sd * h, c + dir * h - sd * h], [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], Vector2(1, 1), Color(0.75, 0, 0))
+		if n.get("bend", false): continue
 		# corner sidewalk pads
 		for a in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
 			var cc = node_pos(i) + dir * a.x * (h + 1.7) + sd * a.y * (h + 1.7) + Vector3(0, 0.16, 0)
@@ -187,11 +220,76 @@ func _houses() -> void:
 		var st: SurfaceTool = _chunks[k]; st.generate_tangents()
 		var m = MeshInstance3D.new(); m.mesh = st.commit(); m.material_override = M.facade; add_child(m)
 
+# ---------------------------------------------------------------- real OSM building footprints
+func _osm_buildings() -> void:
+	var roof = SurfaceTool.new(); roof.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nb = 0
+	for b in D.bldp:
+		var P: Array = b.p; var h = float(b.h); var s: String = b.s
+		var col: Color = SCOL.get(s, SCOL.store) * rng.randf_range(0.86, 1.08); col.a = STYLE.get(s, 7) / 10.0
+		if s == "house": col = [Color(0.93, 0.91, 0.86), Color(0.72, 0.8, 0.87), Color(0.94, 0.87, 0.68), Color(0.82, 0.86, 0.78), Color(0.9, 0.8, 0.75)][rng.randi() % 5] * rng.randf_range(0.9, 1.04); col.a = 0.8
+		var n = P.size() / 2
+		var poly = PackedVector2Array()
+		for i in n: poly.append(Vector2(float(P[i * 2]), float(P[i * 2 + 1])))
+		var c2 = Vector2.ZERO
+		for q in poly: c2 += q
+		c2 /= float(n)
+		var st = _chunk(c2.x, c2.y); var seed = rng.randf(); var u = 0.0
+		for i in n:
+			var a = poly[i]; var bq = poly[(i + 1) % n]; var L = a.distance_to(bq)
+			if L < 0.05: continue
+			var d = (bq - a) / L; var nrm = Vector3(-d.y, 0, d.x)
+			_quad(st, [Vector3(a.x, 0, a.y), Vector3(bq.x, 0, bq.y), Vector3(bq.x, h, bq.y), Vector3(a.x, h, a.y)], [Vector2(u, 0), Vector2(u + L, 0), Vector2(u + L, h), Vector2(u, h)], Vector2(seed, h), col, nrm)
+			u += L
+		if b.r == "hip":
+			var apex = Vector3(c2.x, h + clampf(sqrt(abs(_area(poly))) * 0.28, 1.6, 3.4), c2.y)
+			for i in n:
+				var a = Vector3(poly[i].x, h, poly[i].y); var bq = Vector3(poly[(i + 1) % n].x, h, poly[(i + 1) % n].y)
+				var o1 = (a - apex) * 0.06; var o2 = (bq - apex) * 0.06
+				var A = a + Vector3(o1.x, -0.15, o1.z); var B = bq + Vector3(o2.x, -0.15, o2.z)
+				var nn = (B - A).cross(apex - A)
+				if nn.y < 0: _tri(roof, B, A, apex, -nn.normalized())
+				else: _tri(roof, A, B, apex, nn.normalized())
+		else:
+			var tri = Geometry2D.triangulate_polygon(poly)
+			for i in range(0, tri.size(), 3):
+				var A = Vector3(poly[tri[i]].x, h, poly[tri[i]].y); var B = Vector3(poly[tri[i + 1]].x, h, poly[tri[i + 1]].y); var C = Vector3(poly[tri[i + 2]].x, h, poly[tri[i + 2]].y)
+				var order = [A, C, B] if (B - A).cross(C - A).y > 0.0 else [A, B, C]
+				for q in order: st.set_color(col); st.set_uv(Vector2(q.x, q.z)); st.set_uv2(Vector2(seed, h)); st.set_normal(Vector3.UP); st.add_vertex(q)
+			var o: Array = b.o
+			if float(o[2]) > 16 and float(o[3]) > 16:
+				for k in rng.randi_range(1, 3):
+					var bp = Vector3(float(o[0]), h, float(o[1])) + Basis(Vector3.UP, float(o[4])) * Vector3(rng.randf_range(-float(o[2]) * 0.25, float(o[2]) * 0.25), 0, rng.randf_range(-float(o[3]) * 0.25, float(o[3]) * 0.25))
+					_box_faces(st, bp, rng.randf_range(2, 4), rng.randf_range(2, 4), rng.randf_range(1.2, 2.4), Color(0.6, 0.6, 0.6, 0.4), 0.0)
+		var o: Array = b.o
+		_col_box(Vector3(float(o[0]), h * 0.5, float(o[1])), Vector3(float(o[2]), h, float(o[3])), float(o[4]))
+		nb += 1
+	roof.generate_normals(false)
+	var mi = MeshInstance3D.new(); mi.mesh = roof.commit(); mi.material_override = M.shingle; add_child(mi)
+	for k in _chunks:
+		var st: SurfaceTool = _chunks[k]; st.generate_tangents()
+		var m = MeshInstance3D.new(); m.mesh = st.commit(); m.material_override = M.facade; m.visibility_range_end = 1400.0; add_child(m)
+	print("osm buildings ", nb)
+
+func _area(poly: PackedVector2Array) -> float:
+	var a = 0.0
+	for i in poly.size(): var p = poly[i]; var q = poly[(i + 1) % poly.size()]; a += p.x * q.y - q.x * p.y
+	return a * 0.5
+
 func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
 	for p in [a, c, b]: st.set_normal(n); st.set_uv(Vector2(p.x + p.z, p.y)); st.add_vertex(p)
 
 func _parking() -> void:
 	var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lp in D.get("lots", []):
+		var poly = PackedVector2Array()
+		for i in range(0, lp.size(), 2): poly.append(Vector2(float(lp[i]), float(lp[i + 1])))
+		var tri = Geometry2D.triangulate_polygon(poly)
+		for i in range(0, tri.size(), 3):
+			var a = poly[tri[i]]; var b = poly[tri[i + 1]]; var c = poly[tri[i + 2]]
+			var A = Vector3(a.x, 0.025, a.y); var B = Vector3(b.x, 0.025, b.y); var C = Vector3(c.x, 0.025, c.y)
+			if (B - A).cross(C - A).y > 0.0: var tmp = B; B = C; C = tmp
+			for q in [A, B, C]: st.set_color(Color(1, 0, 0)); st.set_uv(Vector2(q.x, q.z)); st.set_uv2(Vector2(1, 1)); st.set_normal(Vector3.UP); st.add_vertex(q)
 	for p in D.parks:
 		var x = float(p[0]); var z = float(p[1]); var w = float(p[2]) * 0.5; var d = float(p[3]) * 0.5
 		_quad(st, [Vector3(x - w, 0.025, z - d), Vector3(x + w, 0.025, z - d), Vector3(x + w, 0.025, z + d), Vector3(x - w, 0.025, z + d)], [Vector2(-w, -d), Vector2(w, -d), Vector2(w, d), Vector2(-w, d)], Vector2(1, 1), Color(1, 0, 0))
@@ -200,11 +298,40 @@ func _parking() -> void:
 
 func in_water(x: float, z: float) -> bool:
 	for w in waters:
+		if w.has("pts"):
+			if abs(x - float(w.x)) > float(w.rx) + 2 or abs(z - float(w.z)) > float(w.rz) + 2: continue
+			if not w.has("_poly"):
+				var pp = PackedVector2Array()
+				for i in range(0, w.pts.size(), 2): pp.append(Vector2(float(w.pts[i]), float(w.pts[i + 1])))
+				w["_poly"] = pp
+			if Geometry2D.is_point_in_polygon(Vector2(x, z), w._poly): return true
+			continue
 		if pow((x - float(w.x)) / float(w.rx), 2) + pow((z - float(w.z)) / float(w.rz), 2) < 1.0: return true
 	return false
 
 func _water() -> void:
+	var wst = SurfaceTool.new(); wst.begin(Mesh.PRIMITIVE_TRIANGLES); var shore = SurfaceTool.new(); shore.begin(Mesh.PRIMITIVE_TRIANGLES); var anyp = false
 	for w in waters:
+		if not w.has("pts"): continue
+		anyp = true
+		var poly = PackedVector2Array()
+		for i in range(0, w.pts.size(), 2): poly.append(Vector2(float(w.pts[i]), float(w.pts[i + 1])))
+		for pass_ in 2:
+			var pl = poly if pass_ == 0 else Geometry2D.offset_polygon(poly, 3.0)
+			if pass_ == 1:
+				if pl.size() == 0: continue
+				pl = pl[0]
+			var tri = Geometry2D.triangulate_polygon(pl)
+			var y = 0.07 if pass_ == 0 else 0.03
+			for i in range(0, tri.size(), 3):
+				var A = Vector3(pl[tri[i]].x, y, pl[tri[i]].y); var B = Vector3(pl[tri[i + 1]].x, y, pl[tri[i + 1]].y); var C = Vector3(pl[tri[i + 2]].x, y, pl[tri[i + 2]].y)
+				if (B - A).cross(C - A).y > 0.0: var tmp = B; B = C; C = tmp
+				for q in [A, B, C]: (wst if pass_ == 0 else shore).set_normal(Vector3.UP); (wst if pass_ == 0 else shore).add_vertex(q)
+	if anyp:
+		var mi = MeshInstance3D.new(); mi.mesh = wst.commit(); mi.material_override = M.water; add_child(mi)
+		var sh = MeshInstance3D.new(); sh.mesh = shore.commit(); sh.material_override = _std(Color(0.18, 0.16, 0.1), 0.6, 0.0); add_child(sh)
+	for w in waters:
+		if w.has("pts"): continue
 		var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var c = Vector3(float(w.x), 0.07, float(w.z)); var N = 64
 		for i in N:
@@ -370,14 +497,14 @@ func _trees() -> void:
 		if not groups.has(key): groups[key] = []
 		groups[key].append(t)
 		var cs = CollisionShape3D.new(); var cy = CylinderShape3D.new(); cy.radius = 0.45 * float(t[3]); cy.height = 6.0; cs.shape = cy
-		cs.position = Vector3(float(t[0]), 3.0, float(t[1])); body_static.add_child(cs)
+		cs.position = Vector3(float(t[0]), 3.0, float(t[1])); _sbody(cs.position).add_child(cs)
 	for key in groups:
 		var L: Array = groups[key]; var type: String = L[0][2]
 		var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = meshes[type]; mm.instance_count = L.size()
 		for i in L.size():
 			var t = L[i]; var s = float(t[3]) * (1.15 if type == "oak" else 1.0)
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(t[4])).scaled(Vector3(s, s, s)), Vector3(float(t[0]), 0, float(t[1]))))
-		var mmi = MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.visibility_range_end = 900.0; add_child(mmi)
+		var mmi = MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.visibility_range_end = 900.0 if not OSM else 650.0; add_child(mmi)
 
 # ---------------------------------------------------------------- street lights & signals
 func _lamps() -> void:
@@ -451,7 +578,8 @@ func _label(text: String, pos: Vector3, size: int, col: Color, rot_y = 0.0, px =
 
 func _landmarks() -> void:
 	# Century Tower
-	var tx = -330.0; var tz = 110.0
+	var tx = float(spot.tower[0]) if OSM else -330.0; var tz = float(spot.tower[1]) if OSM else 110.0
+	tower_pos = Vector3(tx, 49.5, tz)
 	_mesh(_box(Vector3(8, 46, 8)), M.brick, Vector3(tx, 23, tz))
 	_mesh(_box(Vector3(9.6, 7, 9.6)), M.white, Vector3(tx, 49.5, tz))
 	var cone = CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 6.2; cone.height = 12; cone.radial_segments = 4
@@ -468,7 +596,7 @@ func _landmarks() -> void:
 	_col_box(Vector3(tx, 30, tz), Vector3(9, 60, 9))
 	_label("CENTURY TOWER", Vector3(tx, 3.5, tz + 10), 96, Color(1, 0.95, 0.85), 0.0, 0.02)
 	# The Swamp (Ben Hill Griffin Stadium)
-	var sx = -300.0; var sz = -190.0
+	var sx = float(spot.swamp[0]) if OSM else -300.0; var sz = float(spot.swamp[1]) if OSM else -190.0
 	var bowl = SurfaceTool.new(); bowl.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var N = 64
 	for i in N:
@@ -510,27 +638,35 @@ func _landmarks() -> void:
 		if abs(sin(a2)) <= 0.98: _col_box(Vector3(sx + sin(a2) * 70, 13, sz + cos(a2) * 70 * 1.28), Vector3(8, 26, 8), a2)
 		a2 += 0.06
 	# Bo Diddley Plaza, Hippodrome
-	var pl = PlaneMesh.new(); pl.size = Vector2(56, 40); _mesh(pl, M.concrete, Vector3(250, 0.14, 40))
-	_mesh(_box(Vector3(18, 0.6, 10)), M.white, Vector3(250, 7, 28))
-	for o in [Vector2(-8, -4), Vector2(8, -4), Vector2(-8, 4), Vector2(8, 4)]: _mesh(_box(Vector3(0.4, 7, 0.4)), M.metal, Vector3(250 + o.x, 3.5, 28 + o.y))
-	_label("BO DIDDLEY PLAZA", Vector3(250, 8.2, 33.2), 80, Color(1, 1, 1), 0.0, 0.025)
-	for i in 6:
-		var col = CylinderMesh.new(); col.top_radius = 0.85; col.bottom_radius = 1.0; col.height = 12
-		_mesh(col, M.white, Vector3(230 + i * 4, 6, 123.5))
-	_mesh(_box(Vector3(26, 3, 2)), M.white, Vector3(240, 13.5, 123.5))
-	_label("HIPPODROME", Vector3(240, 13.6, 122.4), 90, Color(0.2, 0.2, 0.2), PI, 0.03)
+	var PX = float(spot.plaza[0]) if OSM else 250.0; var PZ = float(spot.plaza[1]) + 10.0 if OSM else 40.0
+	var pl = PlaneMesh.new(); pl.size = Vector2(56, 40); _mesh(pl, M.concrete, Vector3(PX, 0.14, PZ))
+	_mesh(_box(Vector3(18, 0.6, 10)), M.white, Vector3(PX, 7, PZ - 12))
+	for o in [Vector2(-8, -4), Vector2(8, -4), Vector2(-8, 4), Vector2(8, 4)]: _mesh(_box(Vector3(0.4, 7, 0.4)), M.metal, Vector3(PX + o.x, 3.5, PZ - 12 + o.y))
+	_label("BO DIDDLEY PLAZA", Vector3(PX, 8.2, PZ - 6.8), 80, Color(1, 1, 1), 0.0, 0.025)
+	if not OSM:
+		for i in 6:
+			var col = CylinderMesh.new(); col.top_radius = 0.85; col.bottom_radius = 1.0; col.height = 12
+			_mesh(col, M.white, Vector3(230 + i * 4, 6, 123.5))
+		_mesh(_box(Vector3(26, 3, 2)), M.white, Vector3(240, 13.5, 123.5))
+		_label("HIPPODROME", Vector3(240, 13.6, 122.4), 90, Color(0.2, 0.2, 0.2), PI, 0.03)
 	# signs
-	_label("OAKS MALL", Vector3(-778, 16, -121.8), 200, Color(1, 0.9, 0.6), 0.0, 0.05)
+	var mall = Vector3(float(spot.mall[0]), 0, float(spot.mall[1])) if OSM else Vector3(-778, 0, -70)
+	_mesh(_box(Vector3(14, 0.8, 1.2)), M.dark, mall + Vector3(0, 7.5, 18)); for o in [-6.0, 6.0]: _mesh(_box(Vector3(0.6, 7.5, 0.6)), M.metal, mall + Vector3(o, 3.75, 18))
+	_label("OAKS MALL", mall + Vector3(0, 9.5, 18.7) if OSM else Vector3(-778, 16, -121.8), 200, Color(1, 0.9, 0.6), 0.0, 0.05)
 	if spot.has("butler"):
 		var bp = spot.butler
 		_mesh(_box(Vector3(1.2, 12, 1.2)), M.metal, Vector3(float(bp[0]) - 30, 6, float(bp[1]) + 4))
 		_label("BUTLER PLAZA", Vector3(float(bp[0]) - 30, 13, float(bp[1]) + 4), 140, Color(1, 0.4, 0.3), 0.0, 0.04)
-	_label("UNIVERSITY OF FLORIDA", Vector3(-380, 2.5, 2 - 12), 120, Color(1, 0.55, 0.15), 0.0, 0.03)
-	_label("DEPOT PARK", Vector3(350, 8.5, 295.2), 110, Color(1, 1, 1), 0.0, 0.03)
+	var ufp = Vector3(float(spot.uf[0]), 2.5, float(spot.uf[1])) if OSM else Vector3(-380, 2.5, -10)
+	_mesh(_box(Vector3(12, 2.0, 1.0)), M.brick, ufp + Vector3(0, -1.5, -0.6))
+	_label("UNIVERSITY OF FLORIDA", ufp, 120, Color(1, 0.55, 0.15), 0.0, 0.03)
+	var dp = Vector3(float(spot.depot[0]), 8.5, float(spot.depot[1])) if OSM else Vector3(350, 8.5, 295.2)
+	_label("DEPOT PARK", dp, 110, Color(1, 1, 1), 0.0, 0.03)
 	# Prairie overlook tower
-	for o in [Vector2(-3, -3), Vector2(3, -3), Vector2(-3, 3), Vector2(3, 3)]: _mesh(_box(Vector3(0.6, 14, 0.6)), M.bark, Vector3(80 + o.x, 7, 800 + o.y))
-	_mesh(_box(Vector3(9, 0.5, 9)), M.bark, Vector3(80, 14, 800))
-	_label("PAYNES PRAIRIE", Vector3(80, 16, 805), 120, Color(1, 1, 0.85), 0.0, 0.03)
+	var ov = Vector3(float(spot.overlook[0]), 0, float(spot.overlook[1])) if OSM else Vector3(80, 0, 800)
+	for o in [Vector2(-3, -3), Vector2(3, -3), Vector2(-3, 3), Vector2(3, 3)]: _mesh(_box(Vector3(0.6, 14, 0.6)), M.bark, ov + Vector3(o.x, 7, o.y))
+	_mesh(_box(Vector3(9, 0.5, 9)), M.bark, ov + Vector3(0, 14, 0))
+	_label("PAYNES PRAIRIE", ov + Vector3(0, 16, 5), 120, Color(1, 1, 0.85), 0.0, 0.03)
 
 func _ramps() -> void:
 	var rm = _std(Color(0.75, 0.6, 0.1), 0.6, 0.3)
@@ -549,13 +685,14 @@ func _boundary() -> void:
 	var pm = _tree_mesh("pine"); var L = []
 	var r = RandomNumberGenerator.new(); r.seed = 5
 	for i in 1400:
-		var x = r.randf_range(-1300, 1200); var z = r.randf_range(-1150, 1350)
-		if x > -900 and x < 790 and z > -790 and z < 980: continue
+		var x = r.randf_range(BX0 - 400, BX1 + 400); var z = r.randf_range(BZ0 - 400, BZ1 + 400)
+		if x > BX0 and x < BX1 and z > BZ0 and z < BZ1: continue
 		L.append(Vector3(x, 0, z))
 	var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = pm; mm.instance_count = L.size()
 	for i in L.size(): var s = r.randf_range(0.9, 1.4); mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s, s)), L[i]))
 	var mmi = MultiMeshInstance3D.new(); mmi.multimesh = mm; add_child(mmi)
-	for wall in [[Vector3(-40, 20, -800), Vector3(1800, 40, 2)], [Vector3(-40, 20, 990), Vector3(1800, 40, 2)], [Vector3(-910, 20, 95), Vector3(2, 40, 1800)], [Vector3(800, 20, 95), Vector3(2, 40, 1800)]]:
+	var cx = (BX0 + BX1) * 0.5; var cz = (BZ0 + BZ1) * 0.5; var wx = BX1 - BX0 + 40; var wz = BZ1 - BZ0 + 40
+	for wall in [[Vector3(cx, 20, BZ0 - 10), Vector3(wx, 40, 2)], [Vector3(cx, 20, BZ1 + 10), Vector3(wx, 40, 2)], [Vector3(BX0 - 10, 20, cz), Vector3(2, 40, wz)], [Vector3(BX1 + 10, 20, cz), Vector3(2, 40, wz)]]:
 		_col_box(wall[0], wall[1])
 
 func update_time(night: float, t: float) -> void:
@@ -568,13 +705,14 @@ func update_time(night: float, t: float) -> void:
 		var mi: MeshInstance3D = h[0]; var ln: float = h[1]
 		var ang = (hours / 12.0 * TAU) if ln < 2.0 else (fmod(t, 1.0) * TAU)
 		mi.basis = Basis(Vector3.UP, h[2]) * Basis(Vector3(0, 0, 1), -ang)
-		mi.position = Vector3(-330, 49.5, 110) + h[3] * 1.03 + (Basis(Vector3.UP, h[2]) * Basis(Vector3(0, 0, 1), -ang)) * Vector3(0, ln * 0.4, 0)
+		mi.position = tower_pos + h[3] * 1.03 + (Basis(Vector3.UP, h[2]) * Basis(Vector3(0, 0, 1), -ang)) * Vector3(0, ln * 0.4, 0)
 
 # ---------------------------------------------------------------- navigation helpers
 func edge_dir(e) -> Vector3: return Vector3(float(e.dx), 0, float(e.dz))
 func other(e, n: int) -> int: return int(e.b) if int(e.a) == n else int(e.a)
 
 func nearest_node(p: Vector3) -> int:
+	if astar != null and nodes.size() > 0: return astar.get_closest_point(Vector2(p.x, p.z))
 	var best = -1; var bd = 1e18
 	for i in nodes.size():
 		var d = pow(float(nodes[i].x) - p.x, 2) + pow(float(nodes[i].z) - p.z, 2)
@@ -582,9 +720,69 @@ func nearest_node(p: Vector3) -> int:
 	return best
 
 ## returns {e: edge index, t: meters from a, d: lateral distance (signed, + = right of a->b), dist: abs}
+func _edge_hash_init() -> void:
+	_eh.clear()
+	for i in edges.size():
+		var e = edges[i]; var A = node_pos(int(e.a)); var B = node_pos(int(e.b)); var pad = float(e.w) * 0.5 + 8.0
+		var i0 = floori((min(A.x, B.x) - pad) / EHC); var i1 = floori((max(A.x, B.x) + pad) / EHC)
+		var j0 = floori((min(A.z, B.z) - pad) / EHC); var j1 = floori((max(A.z, B.z) + pad) / EHC)
+		for a in range(i0, i1 + 1):
+			for b in range(j0, j1 + 1):
+				var k = Vector2i(a, b)
+				if not _eh.has(k): _eh[k] = []
+				_eh[k].append(i)
+	astar = AStar2D.new(); astar.reserve_space(nodes.size())
+	for i in nodes.size(): astar.add_point(i, Vector2(float(nodes[i].x), float(nodes[i].z)))
+	for e in edges:
+		if int(e.a) != int(e.b) and not astar.are_points_connected(int(e.a), int(e.b)): astar.connect_points(int(e.a), int(e.b))
+
+## real lat/lon -> game coords (same projection as tools/osm_to_world.py)
+func ll(lat: float, lon: float) -> Vector3:
+	if not D.has("proj"): return Vector3.ZERO
+	var pr = D.proj; var x = (lon - float(pr[1])) * float(pr[2]); var xw = (float(pr[4]) - float(pr[1])) * float(pr[2])
+	if x < xw: x = xw + (x - xw) / float(pr[5])
+	return Vector3(x, 0, -(lat - float(pr[0])) * float(pr[3]))
+
+## nearest point beside a road (parking lane), facing along it: returns [pos, yaw]
+func curb(p: Vector3, side = 1.0) -> Array:
+	var ne = nearest_edge(p, true)
+	if ne.is_empty(): return [p, 0.0]
+	var e = edges[ne.e]; var A = node_pos(int(e.a)); var d = edge_dir(e); var sd = Vector3(-d.z, 0, d.x)
+	var t = clampf(ne.t, float(nodes[int(e.a)].w) * 0.5 + 4.0, max(float(nodes[int(e.a)].w) * 0.5 + 4.0, float(e.len) - float(nodes[int(e.b)].w) * 0.5 - 4.0))
+	return [A + d * t + sd * side * (float(e.w) * 0.5 - 1.3), atan2(d.x, d.z)]
+
+## nearest free sidewalk point to p
+func sidewalk(p: Vector3) -> Vector3:
+	var ne = nearest_edge(p, true)
+	if ne.is_empty(): return p
+	var e = edges[ne.e]; var A = node_pos(int(e.a)); var d = edge_dir(e); var sd = Vector3(-d.z, 0, d.x)
+	var t = clampf(ne.t, 2.0, max(2.0, float(e.len) - 2.0))
+	return A + d * t + sd * signf(ne.d if ne.d != 0.0 else 1.0) * (float(e.w) * 0.5 + 1.7) + Vector3(0, 0.2, 0)
+
+func road_at(lat: float, lon: float) -> Vector3:
+	var ne = nearest_edge(ll(lat, lon))
+	if ne.is_empty(): return ll(lat, lon)
+	var e = edges[ne.e]; return node_pos(int(e.a)) + edge_dir(e) * ne.t
+
+func edges_near(p: Vector3, r: float) -> Array:
+	var out = []; var seen = {}
+	for a in range(floori((p.x - r) / EHC), floori((p.x + r) / EHC) + 1):
+		for b in range(floori((p.z - r) / EHC), floori((p.z + r) / EHC) + 1):
+			for i in _eh.get(Vector2i(a, b), []):
+				if not seen.has(i): seen[i] = true; out.append(i)
+	return out
+
+func rand_edge_near(p: Vector3, r: float) -> int:
+	if edges.size() < 400: return randi() % edges.size()
+	var L = edges_near(p, r)
+	if L.is_empty(): return randi() % edges.size()
+	return L[randi() % L.size()]
+
 func nearest_edge(p: Vector3, skip_hwy = false) -> Dictionary:
 	var best = {}; var bd = 1e18
-	for i in edges.size():
+	var cand = edges_near(p, 40.0) if edges.size() >= 400 else range(edges.size())
+	if cand.is_empty() and edges.size() >= 400: cand = edges_near(p, 300.0)
+	for i in cand:
 		var e = edges[i]
 		if skip_hwy and roads[int(e.road)].kind == "hwy": continue
 		var A = node_pos(int(e.a)); var d = edge_dir(e)
@@ -607,6 +805,11 @@ func road_name_at(p: Vector3) -> String:
 	return roads[int(edges[ne.e].road)].name
 
 func graph_path(a: int, b: int) -> Array:
+	if astar != null:
+		var ids = astar.get_id_path(a, b)
+		var out = []
+		for i in ids: out.append(int(i))
+		return out
 	var N = nodes.size(); var dist = []; var prev = []; var done = []
 	dist.resize(N); prev.resize(N); done.resize(N)
 	for i in N: dist[i] = 1e18; prev[i] = -1; done[i] = false
@@ -641,11 +844,11 @@ func solid_at(p: Vector3) -> bool:
 
 
 # ---------------------------------------------------------------- occupancy grid + street frontage
-const GX0 = -930.0
-const GZ0 = -810.0
+var GX0 = -930.0
+var GZ0 = -810.0
 const GC = 2.0
-const GW = 880
-const GH = 910
+var GW = 880
+var GH = 910
 var grid = PackedByteArray()
 var signs_lit = []
 
@@ -669,6 +872,13 @@ func _rect_free(x0: float, z0: float, x1: float, z1: float) -> bool:
 	return true
 
 func _grid_init() -> void:
+	if D.has("grid"):
+		GX0 = BX0; GZ0 = BZ0; GW = int(D.grid[0]); GH = int(D.grid[1])
+		var raw = FileAccess.get_file_as_bytes("res://assets/grid.bin")
+		grid = raw.decompress(int(D.grid[3]), FileAccess.COMPRESSION_DEFLATE)
+		for k in spot:
+			if spot[k] is Array: _stamp_rect(float(spot[k][0]) - 8, float(spot[k][1]) - 8, float(spot[k][0]) + 8, float(spot[k][1]) + 8, 6)
+		return
 	grid.resize(GW * GH); grid.fill(0)
 	for e in edges:
 		var A = node_pos(int(e.a)); var d = edge_dir(e); var side = Vector3(-d.z, 0, d.x)
@@ -809,6 +1019,14 @@ func _props() -> void:
 				if not solid_at(p): X.p.append(Transform3D(Basis(Vector3.UP, yaw), p)); poles.append(p)
 				tt += 36.0
 	# bushes around buildings
+	for b in D.get("bldp", []):
+		if b.s != "house" or r.randf() < 0.5: continue
+		var o: Array = b.o; var bs = Basis(Vector3.UP, float(o[4]))
+		for k in r.randi_range(2, 4):
+			var sidei = r.randi() % 4; var uu = r.randf_range(-0.9, 0.9); var hx = float(o[2]) * 0.5 + 0.8; var hz = float(o[3]) * 0.5 + 0.8
+			var loc = Vector3(hx * (1 if sidei == 0 else -1), 0, uu * hz) if sidei < 2 else Vector3(uu * hx, 0, hz * (1 if sidei == 2 else -1))
+			var sc = r.randf_range(0.7, 1.3)
+			X.bush.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(sc, sc * r.randf_range(0.8, 1.1), sc)), Vector3(float(o[0]), 0, float(o[1])) + bs * loc))
 	for b in D.bld + D.houses:
 		if r.randf() < 0.45: continue
 		var x = float(b[0]); var z = float(b[1]); var w = float(b[2]) * 0.5; var dd = float(b[3]) * 0.5
@@ -833,7 +1051,10 @@ func _props() -> void:
 	# rooftop billboards
 	var ads = ["GLENNGRAM — POST YOUR CHAOS", "PHONK 104.9 FM", "GO GATORS", "GATOR WINGS · MIDTOWN", "VOTE NOBODY", "SUNSET WAVE 88.3", "SHANDS: WE FIX GLENN"]
 	var cnt = 0
-	for b in D.bld:
+	var bl = D.bld.duplicate()
+	for b in D.get("bldp", []):
+		if float(b.h) >= 14.0: bl.append([b.o[0], b.o[1], b.o[2], b.o[3], b.h, b.s])
+	for b in bl:
 		if cnt >= 22 or float(b[4]) < 14.0 or r.randf() < 0.82: continue
 		cnt += 1
 		var x = float(b[0]); var z = float(b[1]); var h = float(b[4])

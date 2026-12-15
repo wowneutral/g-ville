@@ -40,7 +40,7 @@ func populate(near = false) -> void:
 		if _spawn_ped(c, 25.0 if near else 70.0, 140.0): pn += 1
 
 func _spawn_traffic(c: Vector3, rmin: float, rmax: float, type = "") -> Node:
-	var ei = randi() % W.edges.size(); var e = W.edges[ei]
+	var ei = W.rand_edge_near(c, min(rmax, 400.0)); var e = W.edges[ei]
 	var from = int(e.a) if randf() < 0.5 else int(e.b)
 	var len = float(e.len); var tmin = float(W.nodes[from].w) * 0.5 + 4.0; var tmax = len - float(W.nodes[W.other(e, from)].w) * 0.5 - 6.0
 	if tmax <= tmin: return null
@@ -63,7 +63,7 @@ func _spawn_traffic(c: Vector3, rmin: float, rmax: float, type = "") -> Node:
 	return car
 
 func _spawn_parked(c: Vector3, rmin: float, rmax: float) -> bool:
-	var ei = randi() % W.edges.size(); var e = W.edges[ei]; var R = W.roads[int(e.road)]
+	var ei = W.rand_edge_near(c, rmax); var e = W.edges[ei]; var R = W.roads[int(e.road)]
 	if R.kind == "hwy": return false
 	var A = W.node_pos(int(e.a)); var d = W.edge_dir(e); var side = Vector3(-d.z, 0, d.x)
 	var t = randf_range(float(W.nodes[int(e.a)].w) * 0.5 + 8.0, float(e.len) - float(W.nodes[int(e.b)].w) * 0.5 - 8.0)
@@ -338,7 +338,7 @@ func player_car_hit(c, dv: float) -> void:
 
 # ------------------------------------------------------------------ pedestrians
 func _spawn_ped(c: Vector3, rmin: float, rmax: float) -> bool:
-	var ei = randi() % W.edges.size(); var e = W.edges[ei]
+	var ei = W.rand_edge_near(c, 200.0); var e = W.edges[ei]
 	if W.roads[int(e.road)].kind == "hwy": return false
 	var from = int(e.a) if randf() < 0.5 else int(e.b)
 	var t = randf_range(4.0, float(e.len) - 4.0); var side = -1.0 if randf() < 0.5 else 1.0

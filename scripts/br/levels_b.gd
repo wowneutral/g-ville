@@ -10,7 +10,7 @@ static func config(n: int) -> Dictionary:
 	var night_sky = {"sky_top": Color(0.01, 0.012, 0.03), "sky_hor": Color(0.05, 0.06, 0.1)}
 	var c = {}
 	match n:
-		11: c = {"name": "The City That Never Sleeps", "tip": "An empty metropolis and the unofficial hub. Follow the arrow signs.", "chunk": 64.0, "amb": "city", "amb_db": -10.0, "amb_col": Color(0.4, 0.45, 0.6), "amb_e": 0.2, "fog_col": Color(0.1, 0.12, 0.18), "fog": 0.008, "entities": [], "spawn": Vector3(6, 0.2, 6), "light_range": 20.0}
+		11: c = {"name": "The City That Never Sleeps", "tip": "An empty metropolis and the unofficial hub. Follow the arrow signs.", "chunk": 64.0, "amb": "city", "amb_db": -10.0, "amb_col": Color(0.45, 0.5, 0.7), "amb_e": 0.45, "fog_col": Color(0.12, 0.14, 0.22), "fog": 0.006, "entities": [], "spawn": Vector3(6, 0.2, 6), "light_range": 20.0}
 		12: c = {"name": "Matrix", "tip": "It censors itself. Cameras show only static. Find the door.", "chunk": 16.0, "radius": 1, "bounds": Rect2i(0, 0, 1, 1), "amb": "static", "amb_db": -22.0, "amb_col": Color(1, 1, 1), "amb_e": 1.4, "fog": 0.0, "censor": true, "entities": [], "spawn": Vector3(4, 0.2, 8), "exposure": 1.3}
 		13: c = {"name": "The Boiling Frogs", "tip": "Endless apartments, 290 floors. Find a working elevator.", "chunk": 36.0, "amb": "hum", "amb_db": -18.0, "amb_col": Color(0.75, 0.7, 0.6), "amb_e": 0.25, "fog_col": Color(0.3, 0.28, 0.22), "fog": 0.025, "flicker": 0.15, "entities": ["faceling"], "ent_delay": 60.0, "spawn": Vector3(2, 0.2, 18)}
 		14: c = {"name": "Paradise", "tip": "You'll be happy here. Everyone is. (Don't stay. Find the cave.)", "chunk": 48.0, "amb": "wind", "amb_db": -12.0, "amb2": "laugh", "amb2_db": -36.0, "amb2_pitch": 0.5, "amb_col": Color(0.6, 0.35, 0.6), "amb_e": 0.25, "fog_col": Color(0.2, 0.08, 0.15), "fog": 0.02, "sanity_drain": 1.6, "entities": [], "spawn": Vector3(6, 0.2, 6), "sat": 1.3}
@@ -18,18 +18,18 @@ static func config(n: int) -> Dictionary:
 		16: c = {"name": "Altered Topography", "tip": "Rainforest at dawn. Low gravity — jump!", "chunk": 56.0, "amb": "wind", "amb_db": -12.0, "amb_col": Color(0.65, 0.6, 0.5), "amb_e": 0.4, "fog_col": Color(0.55, 0.5, 0.42), "fog": 0.018, "gravity": 0.38, "entities": [], "spawn": Vector3(6, 0.2, 6), "dir_light": [Color(1, 0.8, 0.6), 0.9]}
 		17: c = {"name": "The Carrier", "tip": "217 identical ship passages. Find the bulkhead marked EXIT.", "chunk": 40.0, "amb": "hum", "amb_pitch": 0.35, "amb_db": -6.0, "amb_col": Color(0.6, 0.6, 0.6), "amb_e": 0.15, "fog_col": Color(0.15, 0.15, 0.15), "fog": 0.025, "flicker": 0.1, "entities": ["shadow"], "ent_delay": 60.0, "spawn": Vector3(2, 0.2, 20)}
 		18: c = {"name": "Memories", "tip": "It looks like your old daycare. The voices remember you.", "chunk": 32.0, "amb": "radio_lofi", "amb_db": -26.0, "amb_pitch": 0.7, "amb2": "laugh", "amb2_db": -34.0, "amb2_pitch": 1.4, "amb_col": Color(1, 0.85, 0.75), "amb_e": 0.45, "fog_col": Color(0.6, 0.5, 0.45), "fog": 0.015, "entities": [], "spawn": Vector3(4, 0.2, 4), "sat": 1.2}
-		19: c = {"name": "Attic Floorboards", "tip": "Creaky attic. Warm orange light leaks through the boards. Find the hatch.", "chunk": 32.0, "amb": "wind", "amb_db": -20.0, "amb_pitch": 0.7, "amb_col": Color(0.6, 0.45, 0.3), "amb_e": 0.08, "fog_col": Color(0.15, 0.1, 0.06), "fog": 0.04, "entities": ["spider"], "ent_delay": 50.0, "spawn": Vector3(4, 0.2, 4)}
+		19: c = {"name": "Attic Floorboards", "tip": "Creaky attic. Warm orange light leaks through the boards. Find the hatch.", "chunk": 32.0, "amb": "wind", "amb_db": -20.0, "amb_pitch": 0.7, "amb_col": Color(0.6, 0.45, 0.3), "amb_e": 0.2, "fog_col": Color(0.15, 0.1, 0.06), "fog": 0.04, "entities": ["spider"], "ent_delay": 50.0, "spawn": Vector3(4, 0.2, 4)}
 		20: c = {"name": "Fun Zone", "tip": "An activity palace. You might see snow. You might hear breathing.", "chunk": 40.0, "amb": "wind", "amb_db": -14.0, "amb2": "radio_phonk", "amb2_db": -34.0, "amb2_pitch": 0.6, "amb_col": Color(0.85, 0.8, 0.7), "amb_e": 0.3, "fog_col": Color(0.5, 0.45, 0.4), "fog": 0.02, "entities": ["shadow"], "ent_delay": 50.0, "spawn": Vector3(4, 0.2, 4)}
 		21: c = {"name": "Numbered Doors", "tip": "Four 26-mile hallways. Every door goes somewhere random.", "chunk": 32.0, "amb": "hum", "amb_db": -16.0, "amb_col": Color(0.85, 0.82, 0.75), "amb_e": 0.3, "fog_col": Color(0.4, 0.38, 0.33), "fog": 0.02, "entities": [], "spawn": Vector3(16, 0.2, 16)}
 		22: c = {"name": "Ruins Left Behind", "tip": "A multi-story car park, once a micronation. Find the ramp out.", "chunk": 48.0, "amb": "wind", "amb_db": -16.0, "amb_col": Color(0.55, 0.55, 0.55), "amb_e": 0.2, "fog_col": Color(0.25, 0.25, 0.25), "fog": 0.02, "flicker": 0.2, "entities": ["hound"], "ent_delay": 70.0, "spawn": Vector3(6, 0.2, 6), "light_range": 14.0}
-		23: c = {"name": "The Petrified Garden", "tip": "A planet made of stone trees. Follow the tunnels.", "chunk": 48.0, "amb": "wind", "amb_db": -12.0, "amb_pitch": 0.5, "amb_col": Color(0.5, 0.5, 0.45), "amb_e": 0.18, "fog_col": Color(0.2, 0.2, 0.18), "fog": 0.025, "entities": ["hound"], "ent_delay": 60.0, "spawn": Vector3(6, 0.2, 6), "dir_light": [Color(0.8, 0.8, 0.75), 0.4]}
-		24: c = {"name": "The Moon", "tip": "A plastic 1:1 Moon. Low gravity. Earth hangs in the black sky.", "chunk": 64.0, "amb": "wind", "amb_db": -40.0, "amb_col": Color(0.4, 0.4, 0.45), "amb_e": 0.12, "fog": 0.0, "gravity": 0.17, "entities": [], "spawn": Vector3(6, 0.2, 6), "dir_light": [Color(1, 1, 0.97), 2.0], "sky_top": Color(0, 0, 0), "sky_hor": Color(0, 0, 0), "bg": Color(0, 0, 0)}
-		25: c = {"name": "The Quarter Hub", "tip": "Echoey maroon arcades. Insert a quarter… or find the back halls.", "chunk": 40.0, "amb": "radio_wave", "amb_db": -28.0, "amb_pitch": 0.75, "amb_col": Color(0.6, 0.35, 0.4), "amb_e": 0.15, "fog_col": Color(0.15, 0.06, 0.08), "fog": 0.02, "entities": ["shadow"], "ent_delay": 70.0, "spawn": Vector3(4, 0.2, 4)}
-		26: c = {"name": "The SS Fun =)", "tip": "A cruise ship that noclips through reality. Watch for green fog.", "chunk": 48.0, "amb": "wind", "amb_db": -8.0, "amb_col": Color(0.55, 0.7, 0.6), "amb_e": 0.3, "fog_col": Color(0.3, 0.6, 0.35), "fog": 0.025, "vfog": 0.01, "water_y": -6.0, "entities": [], "spawn": Vector3(4, 0.2, 24), "dir_light": [Color(0.8, 1, 0.85), 0.6], "sky_top": Color(0.2, 0.35, 0.25), "sky_hor": Color(0.4, 0.6, 0.45)}
+		23: c = {"name": "The Petrified Garden", "tip": "A planet made of stone trees. Follow the tunnels.", "chunk": 48.0, "amb": "wind", "amb_db": -12.0, "amb_pitch": 0.5, "amb_col": Color(0.55, 0.55, 0.5), "amb_e": 0.32, "fog_col": Color(0.3, 0.3, 0.28), "fog": 0.018, "entities": ["hound"], "ent_delay": 60.0, "spawn": Vector3(6, 0.2, 6), "dir_light": [Color(0.8, 0.8, 0.75), 0.9]}
+		24: c = {"name": "The Moon", "tip": "A plastic 1:1 Moon. Low gravity. Earth hangs in the black sky.", "chunk": 64.0, "amb": "wind", "amb_db": -40.0, "amb_col": Color(0.4, 0.4, 0.45), "amb_e": 0.3, "fog": 0.0, "fog_col": Color(0, 0, 0), "gravity": 0.17, "entities": [], "spawn": Vector3(6, 0.2, 6), "dir_light": [Color(1, 1, 0.97), 2.0], "sky_top": Color(0, 0, 0), "sky_hor": Color(0, 0, 0), "bg": Color(0, 0, 0)}
+		25: c = {"name": "The Quarter Hub", "tip": "Echoey maroon arcades. Insert a quarter… or find the back halls.", "chunk": 40.0, "amb": "radio_wave", "amb_db": -28.0, "amb_pitch": 0.75, "amb_col": Color(0.6, 0.35, 0.4), "amb_e": 0.32, "fog_col": Color(0.15, 0.06, 0.08), "fog": 0.02, "entities": ["shadow"], "ent_delay": 70.0, "spawn": Vector3(4, 0.2, 4)}
+		26: c = {"name": "The SS Fun =)", "tip": "A cruise ship that noclips through reality. Watch for green fog.", "chunk": 48.0, "amb": "wind", "amb_db": -8.0, "amb_col": Color(0.55, 0.7, 0.6), "amb_e": 0.3, "fog_col": Color(0.3, 0.6, 0.35), "fog": 0.01, "vfog": 0.006, "water_y": -6.0, "entities": [], "spawn": Vector3(4, 0.2, 24), "dir_light": [Color(0.8, 1, 0.85), 0.6], "sky_top": Color(0.2, 0.35, 0.25), "sky_hor": Color(0.4, 0.6, 0.45)}
 		27: c = {"name": "The Bunker Springs", "tip": "A warm, safe hot spring. The water heals you.", "chunk": 24.0, "radius": 1, "bounds": Rect2i(0, 0, 1, 1), "amb": "wind", "amb_db": -20.0, "amb_pitch": 1.5, "amb_col": Color(0.85, 0.75, 0.65), "amb_e": 0.3, "fog_col": Color(0.7, 0.68, 0.65), "fog": 0.04, "vfog": 0.03, "water_y": 0.4, "entities": [], "spawn": Vector3(4, 0.2, 4), "sanity_drain": -2.0}
 		28: c = {"name": "Final Virtue", "tip": "Entities disintegrate here. A sanctuary that lost its leader.", "chunk": 48.0, "amb": "wind", "amb_db": -18.0, "amb_col": Color(0.7, 0.65, 0.55), "amb_e": 0.35, "fog_col": Color(0.55, 0.5, 0.42), "fog": 0.015, "entities": [], "spawn": Vector3(6, 0.2, 6), "dir_light": [Color(1, 0.9, 0.75), 1.0], "sky_top": Color(0.35, 0.4, 0.5), "sky_hor": Color(0.75, 0.65, 0.5), "sanity_drain": -0.5}
-		29: c = {"name": "Hyperian", "tip": "An island nation. Almond Water flows in its rivers. Climb to the summit gate.", "chunk": 64.0, "amb": "wind", "amb_db": -10.0, "amb_col": Color(0.6, 0.65, 0.7), "amb_e": 0.4, "fog_col": Color(0.6, 0.68, 0.75), "fog": 0.008, "water_y": -0.5, "entities": [], "spawn": Vector3(90, 10, 20), "dir_light": [Color(1, 0.95, 0.85), 1.3], "sky_top": Color(0.25, 0.45, 0.75), "sky_hor": Color(0.7, 0.8, 0.9), "sun": true}
-		30: c = {"name": "Shifted Beyond Reality", "tip": "Islands in an endless daytime sky. The way OUT is here somewhere.", "chunk": 64.0, "amb": "wind", "amb_db": -12.0, "amb_col": Color(0.7, 0.75, 0.85), "amb_e": 0.45, "fog_col": Color(0.65, 0.75, 0.9), "fog": 0.006, "kill_y": 120.0, "gravity": 0.7, "entities": ["lurker"], "ent_delay": 25.0, "max_ent": 3, "spawn": Vector3(32, 1, 32), "dir_light": [Color(1, 0.97, 0.9), 1.4], "sky_top": Color(0.3, 0.55, 0.9), "sky_hor": Color(0.75, 0.85, 0.95), "sun": true}
+		29: c = {"name": "Hyperian", "tip": "An island nation. Almond Water flows in its rivers. Climb to the summit gate.", "chunk": 64.0, "amb": "wind", "amb_db": -10.0, "amb_col": Color(0.6, 0.65, 0.7), "amb_e": 0.4, "fog_col": Color(0.6, 0.68, 0.75), "fog": 0.003, "water_y": -0.5, "entities": [], "spawn": Vector3(90, 10, 20), "dir_light": [Color(1, 0.95, 0.85), 1.3], "sky_top": Color(0.25, 0.45, 0.75), "sky_hor": Color(0.7, 0.8, 0.9), "sun": true}
+		30: c = {"name": "Shifted Beyond Reality", "tip": "Islands in an endless daytime sky. The way OUT is here somewhere.", "chunk": 64.0, "amb": "wind", "amb_db": -12.0, "amb_col": Color(0.7, 0.75, 0.85), "amb_e": 0.45, "fog_col": Color(0.65, 0.75, 0.9), "fog": 0.0025, "kill_y": 120.0, "gravity": 0.7, "entities": ["lurker"], "ent_delay": 25.0, "max_ent": 3, "spawn": Vector3(32, 1, 32), "dir_light": [Color(1, 0.97, 0.9), 1.4], "sky_top": Color(0.3, 0.55, 0.9), "sky_hor": Color(0.75, 0.85, 0.95), "sun": true}
 	if n in [11, 14]: for k in night_sky: c[k] = night_sky[k]
 	return c
 
@@ -131,11 +131,11 @@ static func _l14(B, ctx) -> void:
 	var grass = Kit.pbr("Grass004", Color(0.85, 0.15, 0.2), 0.2)
 	_ground(B, S, grass)
 	var trunk = Kit.pbr("Wood097", Color(0.3, 0.22, 0.25), 0.5)
-	var leaf = Kit.flat(Color(0.15, 0.25, 0.5), 0.8, 0.0, 0.3)
+	var leaf = Kit.flat(Color(0.15, 0.25, 0.5), 0.8, 0.0, 0.3); leaf.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in ctx.rng.randi_range(5, 9):
 		var p = Vector3(ctx.rng.randf_range(3, 45), 0, ctx.rng.randf_range(3, 45)); var hh = ctx.rng.randf_range(8, 16)
 		B.cyl(trunk, p, p + Vector3(ctx.rng.randf_range(-1, 1), hh, ctx.rng.randf_range(-1, 1)), 0.35, 8, true)
-		for j in 3: B.box(leaf, p + Vector3(ctx.rng.randf_range(-2, 2), hh + j * 1.2 - 1.0, ctx.rng.randf_range(-2, 2)), Vector3(4, 1.6, 4) * ctx.rng.randf_range(0.6, 1.1), false)
+		for j in 4: B.blob(leaf, p + Vector3(ctx.rng.randf_range(-2.5, 2.5), hh + ctx.rng.randf_range(-1.5, 1.0), ctx.rng.randf_range(-2.5, 2.5)), Vector3(2.6, 1.6, 2.6) * ctx.rng.randf_range(0.7, 1.2))
 	if abs(hash(Vector3i(k.x, k.y, 141))) % 4 == 0:
 		var rock = Kit.pbr("Rock064", Color(0.35, 0.3, 0.38), 0.1)
 		B.box(rock, Vector3(24, 8, 40), Vector3(20, 16, 6))
@@ -170,11 +170,11 @@ static func _l15(B, ctx) -> void:
 static func _l16(B, ctx) -> void:
 	var S = 56.0
 	_ground(B, S, Kit.pbr("Ground037", Color(0.45, 0.55, 0.35), 0.15))
-	var trunk = Kit.pbr("Wood097", Color(0.45, 0.38, 0.28), 0.4); var leaf = Kit.flat(Color(0.18, 0.4, 0.15), 0.85)
+	var trunk = Kit.pbr("Wood097", Color(0.45, 0.38, 0.28), 0.4); var leaf = Kit.flat(Color(0.18, 0.4, 0.15), 0.85); leaf.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in ctx.rng.randi_range(6, 11):
 		var p = Vector3(ctx.rng.randf_range(3, 53), 0, ctx.rng.randf_range(3, 53)); var hh = ctx.rng.randf_range(14, 30)
 		B.cyl(trunk, p, p + Vector3(0, hh, 0), ctx.rng.randf_range(0.5, 1.2), 10, true)
-		B.box(leaf, p + Vector3(0, hh, 0), Vector3(9, 3, 9) * ctx.rng.randf_range(0.7, 1.2), false)
+		for j in 5: B.blob(leaf, p + Vector3(ctx.rng.randf_range(-3.5, 3.5), hh + ctx.rng.randf_range(-1.5, 1.5), ctx.rng.randf_range(-3.5, 3.5)), Vector3(3.6, 2.2, 3.6) * ctx.rng.randf_range(0.7, 1.2))
 		for j in 2: B.prop("shrub_01", p + Vector3(ctx.rng.randf_range(-3, 3), 0, ctx.rng.randf_range(-3, 3)), ctx.rng.randf() * TAU, ctx.rng.randf_range(1.5, 3.0))
 	for i in ctx.rng.randi_range(2, 5):
 		var p = Vector3(ctx.rng.randf_range(4, 52), ctx.rng.randf_range(3, 10), ctx.rng.randf_range(4, 52)); B.box(Kit.pbr("Rock058", Color(0.5, 0.55, 0.45), 0.2), p, Vector3(4, 1.0, 4))
@@ -379,7 +379,7 @@ static func _l29(B, ctx) -> void:
 	var R = max(abs(k.x), abs(k.y))
 	B.quad(Kit.water(Color(0.02, 0.1, 0.2), Color(0.1, 0.4, 0.5), 0.3, 20.0), Vector3(0, -0.5, S), Vector3(S, -0.5, S), Vector3(S, -0.5, 0), Vector3(0, -0.5, 0))
 	if R > 2: return
-	var g = Kit.pbr("Grass004", Color(0.5, 0.6, 0.4), 0.15); var rock = Kit.pbr("Rock064", Color(0.55, 0.55, 0.55), 0.06)
+	var g = Kit.pbr("Grass004", Color(0.55, 0.85, 0.35), 0.15); var rock = Kit.pbr("Rock064", Color(0.55, 0.55, 0.55), 0.06)
 	var N = 16; var cs = S / N
 	var hgt = func(x, z): return _h29(k, S, x, z)
 	for i in N:
@@ -413,7 +413,7 @@ static func _l30(B, ctx) -> void:
 	if not island: return
 	var y = 0.0 if k == Vector2i(0, 0) else hf(k.x, k.y, 302) * 16.0 - 8.0
 	var r = 18.0 + hf(k.x, k.y, 303) * 10.0
-	var g = Kit.pbr("Grass004", Color(0.55, 0.7, 0.45), 0.15); var rock = Kit.pbr("Rock058", Color(0.5, 0.48, 0.45), 0.1)
+	var g = Kit.pbr("Grass004", Color(0.6, 0.9, 0.4), 0.15); var rock = Kit.pbr("Rock058", Color(0.5, 0.48, 0.45), 0.1)
 	var c = Vector3(32, y, 32)
 	B.box(g, c + Vector3(0, -0.5, 0), Vector3(r * 2, 1, r * 2))
 	for i in 4: B.box(rock, c + Vector3(0, -2.5 - i * 2.5, 0), Vector3(r * 2 * (1.0 - i * 0.22), 2.5, r * 2 * (1.0 - i * 0.22)), false)

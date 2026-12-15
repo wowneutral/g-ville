@@ -92,6 +92,7 @@ func load_level(n: int) -> void:
 	gen = LA if n <= 10 else LB
 	cfg = gen.config(n)
 	_apply_env()
+	flash_on = cfg.get("amb_e", 0.4) < 0.25 and not cfg.get("no_flashlight", false)
 	var sp: Vector3 = BASE + cfg.get("spawn", Vector3(2, 0.2, 2))
 	g.body.global_position = sp; g.body.velocity = Vector3.ZERO
 	_stream(sp, true)

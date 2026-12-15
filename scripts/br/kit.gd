@@ -113,6 +113,18 @@ class Builder:
 			quad(m, c - hx + hz - hy, c + hx + hz - hy, c + hx + hz + hy, c - hx + hz + hy)
 			quad(m, c + hx - hz - hy, c - hx - hz - hy, c - hx - hz + hy, c + hx - hz + hy)
 			var cs = CollisionShape3D.new(); var bx = BoxShape3D.new(); bx.size = size; cs.shape = bx; cs.position = c; cs.rotation.y = yaw; body.add_child(cs)
+	## lumpy ellipsoid (foliage, rocks)
+	func blob(m: Material, c: Vector3, r: Vector3, seg = 10) -> void:
+		var s = _s(m); var rings = seg / 2
+		var P = func(i, j):
+			var th = PI * i / rings; var ph = TAU * j / seg
+			var d = Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+			var k = 1.0 + 0.18 * sin(ph * 3.0 + c.x) * sin(th * 4.0 + c.z)
+			return [c + d * r * k, d]
+		for i in rings:
+			for j in seg:
+				var q = [P.call(i, j), P.call(i + 1, j), P.call(i + 1, j + 1), P.call(i, j + 1)]
+				for idx in [0, 2, 1, 0, 3, 2]: s.set_normal(q[idx][1]); s.set_uv(Vector2(float(j) / seg, float(i) / rings)); s.add_vertex(q[idx][0])
 	func commit(shadow = true) -> void:
 		for m in st:
 			var s: SurfaceTool = st[m]

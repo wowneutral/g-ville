@@ -54,9 +54,10 @@ var t = 0.0
 
 func setup(game) -> void:
 	g = game
+	if g.W.OSM: entrance = Vector3(float(g.W.spot.mall[0]), 0, float(g.W.spot.mall[1]))
 	# neon sign on the mall + entrance marker
 	var l = Label3D.new(); l.text = "GLENN'S MEGA PIZZAPLEX"; l.font_size = 200; l.pixel_size = 0.03; l.modulate = Color(2.2, 0.5, 1.6); l.outline_size = 20
-	l.position = Vector3(-778, 20, -121.6); l.shaded = false; g.add_child(l)
+	l.position = entrance + Vector3(0, 16, 0) if g.W.OSM else Vector3(-778, 20, -121.6); l.shaded = false; if g.W.OSM: l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; g.add_child(l)
 	marker = g.mis._marker(entrance, "P", Color(1, 0.3, 0.9))
 
 func near_entrance() -> bool: return mode == "" and g.P.car == null and g.body.global_position.distance_to(entrance) < 3.0

@@ -19,7 +19,11 @@ void fragment() {
 	float n = texture(noise_tex, wpos.xz * 0.05 + wpos.y * 0.03).r;
 	if (wnrm.y > 0.6) { // roof
 		float g = texture(noise_tex, wpos.xz * 0.5).r;
-		ALBEDO = vec3(0.23, 0.23, 0.24) * (0.7 + 0.5 * g);
+		vec3 rc = seed < 0.35 ? vec3(0.62, 0.62, 0.6) : (seed < 0.6 ? vec3(0.26, 0.26, 0.27) : (seed < 0.8 ? vec3(0.5, 0.45, 0.38) : vec3(0.36, 0.34, 0.33)));
+		vec2 rp = wpos.xz * 0.5;
+		float seam = 1.0 - 0.12 * step(0.94, fract(rp.x * 0.5));
+		float stain = texture(noise_tex, wpos.xz * 0.04 + seed).r;
+		ALBEDO = rc * (0.75 + 0.4 * g) * seam * mix(0.8, 1.05, stain);
 		ROUGHNESS = 0.95;
 	} else if (wnrm.y < -0.6) {
 		ALBEDO = vec3(0.2);

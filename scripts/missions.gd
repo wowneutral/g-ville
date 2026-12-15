@@ -19,8 +19,20 @@ var RACES: Array
 
 func setup(game) -> void:
 	g = game; W = game.W
+	var Q = {"m1": [-140, -96], "laith_drop": [-40, 26], "m2": [-188, -268], "m2car": [Vector3(-188, 0, -258), PI], "m2race": [[-196, -120], [-196, 0], [-196, 120], [-196, 260], [-196, 400], [-196, 520], [-196, 640], [-150, 762], [-20, 762], [60, 762]],
+		"m3": [-205, -150], "m3car": [Vector3(-214, 0, -170), 0.0], "m4": [262, 44], "m4car": [Vector3(262, 0, 66), PI / 2], "m5": [318, 300], "m6": [-330, 262], "m6car": [Vector3(-322, 0, 252), -PI / 2]}
+	if W.OSM:
+		var f = func(v: Vector3): return [snappedf(v.x, 0.1), snappedf(v.z, 0.1)]
+		var sp = func(n: String): return Vector3(float(W.spot[n][0]), 0, float(W.spot[n][1]))
+		Q.m1 = f.call(W.sidewalk(sp.call("glennHome") + Vector3(10, 0, 0))); Q.laith_drop = f.call(W.sidewalk(sp.call("wings")))
+		Q.m2 = f.call(W.curb(W.ll(29.6519, -82.3392))[0] + Vector3(0, 0, -6)); Q.m2car = W.curb(W.ll(29.6512, -82.3390))
+		Q.m2race = []
+		for lat in [29.6490, 29.6460, 29.6430, 29.6400, 29.6370, 29.6340, 29.6300, 29.6262, 29.6230]: Q.m2race.append(f.call(W.road_at(lat, -82.3389)))
+		Q.m3 = f.call(W.sidewalk(sp.call("swamp") + Vector3(95, 0, 0))); Q.m3car = W.curb(sp.call("swamp") + Vector3(100, 0, 20))
+		Q.m4 = f.call(W.sidewalk(sp.call("plaza") + Vector3(10, 0, 22))); Q.m4car = W.curb(sp.call("plaza") + Vector3(14, 0, 30))
+		Q.m5 = f.call(W.sidewalk(sp.call("hideout"))); Q.m6 = f.call(W.curb(sp.call("archer"))[0]); Q.m6car = W.curb(sp.call("archer") + Vector3(8, 0, 8))
 	MISSIONS = [
-		{"id": "m1", "name": "Gator Nation", "who": "glenn", "at": [-140, -96], "desc": "Glenn is back in Gainesville. Pick up Laith at Century Tower.", "pay": 600, "steps": [
+		{"id": "m1", "name": "Gator Nation", "who": "glenn", "at": Q.m1, "desc": "Glenn is back in Gainesville. Pick up Laith at Century Tower.", "pay": 600, "steps": [
 			{"say": [["Glenn", "Yo Laith, I'm finally back in the Ville. Where you at?"], ["Laith", "Century Tower, bro. Campus. My car got towed. Again."], ["Glenn", "Say less. I'll grab a car."]]},
 			{"car": true, "text": "Get in a car. Walk up to one and press [F]."},
 			{"act": func(): CH_place("laith", W.spot.tower, 0.0, true)},
@@ -29,18 +41,18 @@ func setup(game) -> void:
 			{"say": [["Laith", "FINALLY. Bro you drive like my grandma."], ["Laith", "Midtown. Wings. I'm starving and it's on me."], ["Glenn", "You said that last time and I paid."]]},
 			{"goto": "wings", "text": "Drive to Midtown on University Ave.", "r": 10.0, "in_car": true},
 			{"say": [["Laith", "Okay okay. Text me tomorrow. I've got something we can do with that 13th Street drag."], ["Glenn", "Why does that sound illegal."]]},
-			{"act": func(): g.passenger = null; CH_place("laith", [-40, 26], 0.0, false)},
+			{"act": func(): g.passenger = null; CH_place("laith", Q.laith_drop, 0.0, false)},
 		]},
-		{"id": "m2", "name": "Phonk on Thirteenth", "who": "laith", "at": [-188, -268], "desc": "Race down 13th St all the way to Paynes Prairie with PHONK 104.9 blasting.", "pay": 1500, "steps": [
-			{"act": func(): mcar = g.ai.parked("sports", Vector3(-188, 0, -258), PI, Color(0.6, 0.03, 0.05))},
+		{"id": "m2", "name": "Phonk on Thirteenth", "who": "laith", "at": Q.m2, "desc": "Race down 13th St all the way to Paynes Prairie with PHONK 104.9 blasting.", "pay": 1500, "steps": [
+			{"act": func(): mcar = g.ai.parked("sports", Q.m2car[0], Q.m2car[1], Color(0.6, 0.03, 0.05))},
 			{"say": [["Laith", "Glenn says I can't make it from 16th Ave to the Prairie in under a minute and a half."], ["Laith", "Watch me."]]},
 			{"car": "mcar", "text": "Get in the red Gator GT."},
 			{"act": func(): g.au.station = 0; g.au.set_radio(true); g.hud.show_radio(g.au.STATIONS[0].name, g.au.STATIONS[0].dj)},
-			{"race": [[-196, -120], [-196, 0], [-196, 120], [-196, 260], [-196, 400], [-196, 520], [-196, 640], [-150, 762], [-20, 762], [60, 762]], "time": 95.0, "text": "Hit every checkpoint down 13th St to the Prairie Overlook!"},
+			{"race": Q.m2race, "time": 95.0, "text": "Hit every checkpoint down 13th St to the Prairie Overlook!"},
 			{"say": [["Laith", "EIGHTY-SOMETHING SECONDS. Screenshot that."], ["Glenn", "(text) ok that was actually insane"]]},
 		]},
-		{"id": "m3", "name": "The Swamp", "who": "glenn", "at": [-205, -150], "desc": "A booster left his orange-and-blue sports car outside the stadium. It would look great in Butler Plaza.", "pay": 2500, "steps": [
-			{"act": func(): mcar = g.ai.parked("sports", Vector3(-214, 0, -170), 0.0, Color(1.0, 0.36, 0.05))},
+		{"id": "m3", "name": "The Swamp", "who": "glenn", "at": Q.m3, "desc": "A booster left his orange-and-blue sports car outside the stadium. It would look great in Butler Plaza.", "pay": 2500, "steps": [
+			{"act": func(): mcar = g.ai.parked("sports", Q.m3car[0], Q.m3car[1], Color(1.0, 0.36, 0.05))},
 			{"say": [["Glenn", "Laith said 'just borrow it'. That's not what borrowing means, Laith."]]},
 			{"car": "mcar", "text": "Take the orange car outside The Swamp."},
 			{"act": func(): g.set_wanted(2, "stole a booster's car")},
@@ -48,14 +60,14 @@ func setup(game) -> void:
 			{"goto": "butler", "text": "Bring the car to the garage at Butler Plaza.", "r": 12.0, "in_car": "mcar"},
 			{"say": [["Glenn", "Clean. Not a scratch. ...okay, a couple scratches."]]},
 		]},
-		{"id": "m4", "name": "Viral", "who": "laith", "at": [262, 44], "desc": "Laith wants to go viral on Glenngram. Drift, jump and near-miss your way to 2,000 followers.", "pay": 2000, "steps": [
-			{"act": func(): mcar = g.ai.parked("sports", Vector3(262, 0, 66), PI / 2, Color(0.03, 0.03, 0.035))},
+		{"id": "m4", "name": "Viral", "who": "laith", "at": Q.m4, "desc": "Laith wants to go viral on Glenngram. Drift, jump and near-miss your way to 2,000 followers.", "pay": 2000, "steps": [
+			{"act": func(): mcar = g.ai.parked("sports", Q.m4car[0], Q.m4car[1], Color(0.03, 0.03, 0.035))},
 			{"say": [["Laith", "Glenngram algorithm loves three things: drifts, airtime, and almost dying."]]},
 			{"car": "mcar", "text": "Get in Laith's black Gator GT."},
 			{"followers": 2000, "time": 180.0, "text": "Get 2,000 followers: drift (SPACE handbrake), hit the yellow stunt ramps, wreck stuff."},
 			{"say": [["Laith", "We're TRENDING in Gainesville. Mom's gonna see this."]]},
 		]},
-		{"id": "m5", "name": "Heat Check", "who": "glenn", "at": [318, 300], "desc": "Grab a package at Depot Park. The police were tipped off.", "pay": 3000, "steps": [
+		{"id": "m5", "name": "Heat Check", "who": "glenn", "at": Q.m5, "desc": "Grab a package at Depot Park. The police were tipped off.", "pay": 3000, "steps": [
 			{"say": [["Glenn", "Package is behind the old depot. What could possibly go wrong."]]},
 			{"goto": "depot", "text": "Get the package at Depot Park.", "r": 4.0},
 			{"act": func(): g.set_wanted(3, "tip-off"); g.hud.center("AMBUSH", "GPD was waiting", Color(1, 0.35, 0.4), 2.5)},
@@ -63,8 +75,8 @@ func setup(game) -> void:
 			{"goto": "duck", "text": "Lay low at the Duckpond safehouse.", "r": 9.0},
 			{"say": [["Glenn", "Laith. The package is a 2004 Gator yearbook."], ["Laith", "Priceless. Absolutely priceless."]]},
 		]},
-		{"id": "m6", "name": "The Big Score", "who": "laith", "at": [-330, 262], "desc": "A GATOR SECURE armored truck is driving down Archer Road. Stop it. Take the cash. Escape.", "pay": 25000, "steps": [
-			{"act": func(): mcar = g.ai.parked("pickup", Vector3(-322, 0, 252), -PI / 2, Color(0.12, 0.12, 0.13))},
+		{"id": "m6", "name": "The Big Score", "who": "laith", "at": Q.m6, "desc": "A GATOR SECURE armored truck is driving down Archer Road. Stop it. Take the cash. Escape.", "pay": 25000, "steps": [
+			{"act": func(): mcar = g.ai.parked("pickup", Q.m6car[0], Q.m6car[1], Color(0.12, 0.12, 0.13))},
 			{"say": [["Laith", "Armored truck leaves Butler Plaza every night at this time."], ["Glenn", "(on the phone) I am SO not involved in this."], ["Laith", "You're literally the getaway plan."]]},
 			{"car": "mcar", "text": "Get in the pickup."},
 			{"truck": true, "text": "Ram the GATOR SECURE armored truck until it stops."},
@@ -152,10 +164,11 @@ func _next() -> void:
 		g.hud.timer(true)
 	if s.has("truck"):
 		var road_pts = [[-300, 246], [-470, 364], [-600, 452]]
-		truck = g.ai._spawn_traffic(Vector3(-340, 0, 272), 0.0, 1e9, "armored")
+		var tc = W.ll(29.6280, -82.3650) if W.OSM else Vector3(-340, 0, 272)
+		truck = g.ai._spawn_traffic(tc, 0.0, 1e9, "armored")
 		var tries = 0
 		while truck == null and tries < 200:
-			tries += 1; truck = g.ai._spawn_traffic(Vector3(-400, 0, 320), 0.0, 120.0, "armored")
+			tries += 1; truck = g.ai._spawn_traffic(tc + Vector3(randf_range(-60, 60), 0, randf_range(-60, 60)), 0.0, 160.0, "armored")
 		if truck: truck.hp = 260.0; active.lock = true
 
 func _race_cp() -> void:

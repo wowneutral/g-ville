@@ -62,7 +62,7 @@ var perf_checks = 0
 const SPOTS = {"glennHome": [-150, -110], "wings": [-60, 14], "hospital": [-232, 214], "police": [211, -130], "hideout": [318, 300], "duck": [560, -80]}
 
 func spot(name: String) -> Vector3:
-	var s = SPOTS.get(name, W.spot.get(name, [0, 0]))
+	var s = W.spot.get(name, [0, 0]) if W.OSM else SPOTS.get(name, W.spot.get(name, [0, 0]))
 	return Vector3(float(s[0]), 0, float(s[1]))
 
 # ------------------------------------------------------------------ setup
@@ -81,8 +81,8 @@ func setup(world, envc, h, a, aictl, missions) -> void:
 		var hm = HumanS.new(); add_child(hm)
 		hm.setup({"who": who, "scale": 1.02 if who == "laith" else 0.99})
 		CH[who] = {"h": hm, "pos": Vector3.ZERO, "yaw": 0.0, "car": null, "hp": 100.0}
-	CH.glenn.pos = spot("glennHome") + Vector3(4, 0.2, 10); CH.glenn.yaw = PI
-	CH.laith.pos = Vector3(250, 0.2, 55); CH.laith.yaw = 0.0
+	CH.glenn.pos = W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome") + Vector3(4, 0.2, 10); CH.glenn.yaw = PI
+	CH.laith.pos = W.sidewalk(spot("plaza") + Vector3(4, 0, 14)) if W.OSM else Vector3(250, 0.2, 55); CH.laith.yaw = 0.0
 	for who in CH: CH[who].h.global_position = CH[who].pos
 	_build_pickups()
 	set_player("glenn")
@@ -271,9 +271,9 @@ func _title_cam(dt: float) -> void:
 		for c in cars: c.set_night(night)
 		ai.tick(dt); return
 	title_t += dt * 0.035
-	var c = Vector3(-260, 0, 40)
+	var c = (spot("tower") + Vector3(60, 0, -60)) if W.OSM else Vector3(-260, 0, 40)
 	cam.global_position = c + Vector3(sin(title_t) * 260, 70 + sin(title_t * 0.7) * 20, cos(title_t) * 260)
-	cam.look_at(Vector3(-300, 20, -60))
+	cam.look_at(spot("swamp") + Vector3(0, 20, 0) if W.OSM else Vector3(-300, 20, -60))
 	W.update_time(E.night_amount(), E.hour()); W.update_signals(title_t * 30.0)
 	ai.tick(dt)
 
@@ -311,7 +311,7 @@ func _foot(dt: float) -> void:
 		if Input.is_action_just_pressed("jump") and h.down_t <= 0.0: v.y = 5.2
 	else: v.y -= 15.0 * dt
 	body.velocity = v; body.move_and_slide()
-	if body.global_position.y < -5 and body.global_position.y > -300: body.global_position = spot("glennHome") + Vector3(0, 1, 0)
+	if body.global_position.y < -5 and body.global_position.y > -300: body.global_position = (W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome")) + Vector3(0, 1, 0)
 	h.global_position = body.global_position; h.speed = Vector2(body.velocity.x, body.velocity.z).length()
 	if W.in_water(body.global_position.x, body.global_position.z):
 		body.global_position += -facing * 0.5; hud.help("Glenn can't swim. Nobody in Gainesville swims in Lake Alice (alligators).", 2.0)
