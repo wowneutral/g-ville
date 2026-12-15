@@ -168,8 +168,9 @@ func feed_note(text: String, col: Color) -> void:
 func tick(dt: float) -> void:
 	var playing: bool = g.mode in ["play", "dead", "switch"]
 	var inside = (g.br and g.br.active) or (g.pz and g.pz.mode != "")
-	for n in [_bars, lbl_money, lbl_stars, lbl_info, lbl_wpn, cross]: n.visible = playing
-	feed_box.visible = not minimal; help_box.visible = help_box.visible and not minimal; prompt_lbl.visible = not minimal
+	var in_br = g.br and g.br.active
+	for n in [_bars, lbl_money, lbl_stars, lbl_info, lbl_wpn, cross]: n.visible = playing and not (in_br and n != _bars)
+	feed_box.visible = not minimal; help_box.visible = help_box.visible and not minimal; prompt_lbl.visible = not minimal or in_br
 	mini.visible = playing and not inside
 	if not playing: return
 	help_t -= dt

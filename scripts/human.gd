@@ -25,6 +25,8 @@ var gesture_t = 0.0
 var _hidden = false
 var cop = false
 var fall_dir = 1.0
+var drink_t = 0.0
+var bottle: Node3D
 
 var body: Node3D
 var hips: Node3D
@@ -328,12 +330,22 @@ func tick(dt: float, cam_pos: Vector3) -> void:
 		sp_y = 0.0; sp_x = 0.05 - recoil * 0.05
 	elif weapon == "rifle":
 		arm_x[1] = -0.7; elb[1] = -1.4; arm_x[0] = -0.9; elb[0] = -1.5; arm_y[0] = -0.5
+	if drink_t > 0.0:
+		drink_t -= dt
+		var u = 1.0 - drink_t / 2.0
+		var lift = smoothstep(0.0, 0.25, u) * (1.0 - smoothstep(0.8, 1.0, u))
+		var tilt = smoothstep(0.25, 0.45, u) * (1.0 - smoothstep(0.7, 0.85, u))
+		arm_x[1] = lerpf(arm_x[1], -1.15 - tilt * 0.75, lift); elb[1] = lerpf(elb[1], -2.15 + tilt * 0.35, lift); arm_z[1] = lerpf(arm_z[1], 0.35, lift); arm_y[1] = lerpf(0.0, -0.5, lift)
+		sp_x = lerpf(sp_x, -0.08, tilt)
+		if drink_t <= 0.0 and bottle: bottle.visible = false
 	if flinch_t > 0.0: flinch_t -= dt; sp_x -= 0.35 * flinch_t / 0.25
 	for i in 2:
 		_pose(sh[i], arm_x[i], arm_y[i], arm_z[i], k)
 		_pose(el[i], elb[i], 0.0, 0.0, k)
 	_pose(spine, sp_x, sp_y, sp_z, k)
-	_pose(neck, -sp_x * 0.5 + (aim_pitch * 0.5 if aim else 0.0), -sp_y * 0.7, 0.0, k)
+	var head_tilt = 0.0
+	if drink_t > 0.0: head_tilt = -0.55 * smoothstep(0.25, 0.45, 1.0 - drink_t / 2.0) * (1.0 - smoothstep(0.7, 0.85, 1.0 - drink_t / 2.0))
+	_pose(neck, -sp_x * 0.5 + (aim_pitch * 0.5 if aim else 0.0) + head_tilt, -sp_y * 0.7, 0.0, k)
 	if down_t > 0.0:
 		down_t -= dt; fall = min(1.0, fall + dt * 3.5)
 	else: fall = max(0.0, fall - dt * 1.4)
@@ -366,3 +378,11 @@ func _robotize(robot: String, hr: float, hs: float) -> void:
 		_part(head, _box(0.14 * hs, 0.06 * hs, 0.16 * hs), m, Vector3(0, 0.07 * hs, hr * 0.95))
 	if robot != "shadow":
 		for sgn in [-1, 1]: _part(head, _caps(0.03, 0.12), m, Vector3(sgn * hr * 0.6, 0.25 * hs, 0), Vector3(0, 0, sgn * -0.4))
+
+func do_drink() -> void:
+	drink_t = 2.0
+	if bottle == null:
+		bottle = load("res://scripts/backrooms.gd")._bottle(); hand[1].add_child(bottle)
+		bottle.position = Vector3(0, -0.09, 0.04); bottle.rotation = Vector3(PI, 0, 0)
+	bottle.visible = true
+func drinking() -> bool: return drink_t > 0.0

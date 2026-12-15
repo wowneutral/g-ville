@@ -113,6 +113,19 @@ func _test(kind: String) -> void:
 		var md = 1e9
 		for cp in ai.cops: md = min(md, cp.global_position.distance_to(game.ppos()))
 		print("cops ", ai.cops.size(), " nearest ", snappedf(md, 0.1), " wanted ", game.wanted, " mode ", game.mode)
+	elif kind == "levels":
+		var lv = OS.get_environment("LV").split(",")
+		await _frames(4)
+		game.br.enter(game.body.global_position, int(lv[0]))
+		for n in lv:
+			game.br.load_level(int(n))
+			game.br.t = 0.0
+			for i in nf * 2: await get_tree().process_frame
+			game.cam_yaw = 0.7; game.cam_pitch = -0.02
+			for i in nf: await get_tree().process_frame
+			print("LEVEL ", n, " body ", game.body.global_position, " chunks ", game.br.chunks.size(), " exits ", game.br.exits.size() if "exits" in game.br else -1, " fps ", Engine.get_frames_per_second())
+			await _shot("lvl%02d" % int(n))
+		get_tree().quit(); return
 	elif kind == "worlds":
 		await _frames(4)
 		game.br.enter(game.body.global_position)
@@ -121,12 +134,7 @@ func _test(kind: String) -> void:
 		game.cam_yaw = 0.6; game.cam_pitch = 0.05
 		for i in nf: await get_tree().process_frame
 		await _shot("backrooms")
-		game.br.ent_t = 40.0
-		for i in 30: await get_tree().process_frame
-		if game.br.entity: game.cam_yaw = atan2(game.body.global_position.x - game.br.entity.global_position.x, game.body.global_position.z - game.br.entity.global_position.z)
-		for i in nf: await get_tree().process_frame
-		await _shot("backrooms_entity")
-		game.br.leave(false)
+		game.br.leave("escape")
 		await _frames(4)
 		game.body.global_position = game.pz.entrance; await _frames(2)
 		game.pz.enter()
