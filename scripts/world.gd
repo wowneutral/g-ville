@@ -1141,8 +1141,8 @@ func _props() -> void:
 			var prev = a + sd + Vector3(0, 9.45, 0)
 			for k in range(1, 9):
 				var u = k / 8.0; var pt = a.lerp(b, u) + sd + Vector3(0, 9.45 - sin(u * PI) * 0.7, 0)
-				_cylinder(st, prev, pt, 0.015, 0.015, 3); prev = pt
-	_flush("wire", wire, 400.0, false, false)
+				_cylinder(st, prev, pt, 0.022, 0.022, 3); prev = pt
+	_flush("wire", wire, 140.0, false, false)
 	# rooftop billboards
 	var ads = ["GLENNGRAM — POST YOUR CHAOS", "PHONK 104.9 FM", "GO GATORS", "GATOR WINGS · MIDTOWN", "VOTE NOBODY", "SUNSET WAVE 88.3", "SHANDS: WE FIX GLENN"]
 	var cnt = 0

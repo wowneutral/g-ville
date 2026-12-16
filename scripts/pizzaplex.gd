@@ -892,6 +892,7 @@ func _scare(b) -> void:
 	b.n.visible = true
 	g.au.sfx("jumpscare", null, 8.0); chase_p.volume_db = -80.0
 
+var scare_light: OmniLight3D
 func _jumpscare(dt: float) -> void:
 	scare_t += dt
 	var b = scare_bot; var cam: Camera3D = g.cam
@@ -899,6 +900,14 @@ func _jumpscare(dt: float) -> void:
 	var p = cam.global_position + f * lerpf(2.2, 1.05, clampf(scare_t * 5.0, 0.0, 1.0))
 	b.n.global_position = Vector3(p.x, cam.global_position.y - b.n.head_h * b.n.scale.y, p.z)
 	b.n.yaw = atan2(-f.x, -f.z); b.n.jumpscare_pose(1.0); b.n.tick(dt, cam.global_position)
+	# harsh flickering key light on its face + a slight lunge zoom
+	if scare_light == null:
+		scare_light = OmniLight3D.new(); add_child(scare_light); scare_light.omni_range = 4.0; scare_light.shadow_enabled = false
+	scare_light.visible = scare_t < 1.3
+	scare_light.global_position = cam.global_position + f * 0.45 + Vector3(0, -0.25, 0)
+	scare_light.light_color = Color(1.0, 0.92, 0.85) if fmod(scare_t, 0.12) < 0.07 else Color(1.0, 0.15, 0.1)
+	scare_light.light_energy = (5.0 if fmod(scare_t, 0.12) < 0.07 else 1.5) * (1.0 if scare_t < 1.3 else 0.0)
+	cam.fov = lerpf(cam.fov, 48.0, dt * 10.0) if scare_t < 1.3 else 70.0
 	cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.025 * max(0.0, 1.3 - scare_t)
 	g.hud.flash(Color(1, 1, 1), 0.25 if scare_t < 0.08 else 0.0)
 	tablet.visible = scare_t > 1.0 or fmod(scare_t, 0.18) < 0.03

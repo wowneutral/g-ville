@@ -63,6 +63,7 @@ func apply_quality(q: int) -> void:
 	vp.scaling_3d_scale = sc
 	vp.fsr_sharpness = 0.35
 	vp.use_taa = quality >= 3
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]   # kills shimmering on wires, lane lines and edges
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0, 1.0][quality]
 
