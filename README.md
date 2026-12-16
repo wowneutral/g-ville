@@ -33,6 +33,7 @@ Large CC0 assets (ambientCG textures, Poly Haven models) aren't stored in git. R
 - Map data © OpenStreetMap contributors (ODbL).
 - Sky3D (Tokisan Games, MIT).
 - ambientCG and Poly Haven (CC0).
+- People and animations: Quaternius "Universal Base Characters", "Universal Animation Library" 1 & 2 and hair parts (CC0), via quaternius.com.
 - Godot demo projects (MIT).
 - Ferrari 458 model by vicent091036 (CC-BY).
 - Tree leaves by Ricardo Sanchez (CC-BY).
