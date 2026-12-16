@@ -304,6 +304,15 @@ func _build_body() -> void:
 	for zz in [zfront, zrear]:
 		var b = MeshInstance3D.new(); var bm = BoxMesh.new(); bm.size = Vector3(S.W + 0.12, 0.22, 0.18); b.mesh = bm; b.position = Vector3(0, 0.42, zz); b.material_override = _shared("trim"); body_root.add_child(b)
 	var sk = MeshInstance3D.new(); var skm = BoxMesh.new(); skm.size = Vector3(S.W + 0.2, 0.12, S.len * 0.62); sk.mesh = skm; sk.position = Vector3(0, 0.34, 0); sk.material_override = _shared("trim"); body_root.add_child(sk)
+	# details: mirrors, plates, grille, door seams, roof-pillar trim (all merged into one mesh later)
+	var cabf: float = -float(P.cab[P.cab.size() - 1][0]); var cy: float = float(P.cab[0][1])
+	if type != "bus":
+		for sx in [-1.0, 1.0]:
+			_detail(Vector3(0.2, 0.12, 0.1), paint_mat, Vector3(sx * (S.W * 0.5 + 0.1), cy + 0.1, cabf + 0.12))
+			_detail(Vector3(0.02, 0.5, S.len * 0.42), _shared("trim"), Vector3(sx * (S.W * 0.5 + 0.075), cy - 0.25, cabf + S.len * 0.2))
+	_detail(Vector3(0.52, 0.12, 0.02), _shared("plate"), Vector3(0, 0.5, zfront - 0.1))
+	_detail(Vector3(0.52, 0.12, 0.02), _shared("plate"), Vector3(0, 0.6, zrear + 0.1))
+	_detail(Vector3(S.W * 0.55, 0.16, 0.03), _shared("trim"), Vector3(0, 0.62, zfront + 0.04))
 	if type == "pickup":
 		var bed = MeshInstance3D.new(); var bbm = BoxMesh.new(); bbm.size = Vector3(S.W - 0.1, 0.1, 2.3); bed.mesh = bbm; bed.position = Vector3(0, 1.06, 1.45); bed.material_override = _shared("trim"); body_root.add_child(bed)
 	if type == "taxi":
@@ -322,6 +331,9 @@ func _build_body() -> void:
 		var lbl2 = lbl.duplicate(); lbl2.position.x = -S.W * 0.5 - 0.09; lbl2.rotation.y = -PI / 2; body_root.add_child(lbl2)
 	if type == "bus":
 		var lbl = Label3D.new(); lbl.text = "RTS  ·  UF / GAINESVILLE"; lbl.font_size = 96; lbl.pixel_size = 0.008; lbl.modulate = Color(0.1, 0.25, 0.6); lbl.position = Vector3(S.W * 0.5 + 0.09, 1.0, 0); lbl.rotation.y = PI / 2; body_root.add_child(lbl)
+
+func _detail(size: Vector3, mat: Material, pos: Vector3) -> void:
+	var mi = MeshInstance3D.new(); var bm = BoxMesh.new(); bm.size = size; mi.mesh = bm; mi.material_override = mat; mi.position = pos; body_root.add_child(mi)
 
 func _build_wheels() -> void:
 	for w in wheels:

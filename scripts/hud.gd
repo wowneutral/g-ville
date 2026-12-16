@@ -394,7 +394,7 @@ func _build_title() -> void:
 	v.add_child(_button("FREE ROAM", func(): _start(true), 34))
 	v.add_child(_button("SETTINGS", func(): settings.visible = true, 34))
 	v.add_child(_button("QUIT", func(): get_tree().quit(), 34))
-	var tip = _label("WASD drive/walk · Mouse look · F enter/exit · SPACE handbrake · Q switch · E special · M map · R radio", 16, Color(1, 1, 1, 0.6)); v.add_child(sp.duplicate()); v.add_child(tip)
+	var tip = _label("WASD drive/walk · Mouse look · F enter/exit · SPACE handbrake · Q switch · E special · M map · R radio · V first-person · F3 FPS", 16, Color(1, 1, 1, 0.6)); v.add_child(sp.duplicate()); v.add_child(tip)
 	story.call_deferred("grab_focus")
 
 func _start(free: bool) -> void:
