@@ -1,5 +1,10 @@
 .godot/
-tex/pbr/
-assets/ph/
+# big CC0 binaries are fetched by tools/fetch_assets.py; their .import settings are kept in git
+tex/pbr/**/*.jpg
+assets/ph/**/*.jpg
+assets/ph/**/*.png
+assets/ph/**/*.bin
+assets/ph/**/*.gltf
+assets/ph/**/done
 *.tmp
 /build/

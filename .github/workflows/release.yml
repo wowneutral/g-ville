@@ -1,0 +1,47 @@
+name: Build & release G-VILLE
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.4.1 + export templates
+        run: |
+          curl -sL -o godot.zip https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q godot.zip && mv Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sL -o tpl.tpz https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates && unzip -q tpl.tpz -d /tmp/tpl && mv /tmp/tpl/templates ~/.local/share/godot/export_templates/4.4.1.stable
+      - name: Fetch CC0 assets (ambientCG + Poly Haven)
+        run: python3 tools/fetch_assets.py
+      - name: Import
+        run: godot --headless --import || godot --headless --import
+      - name: Export
+        run: |
+          mkdir -p ../build
+          godot --headless --export-release "Windows"
+          godot --headless --export-release "macOS"
+          godot --headless --export-release "Linux"
+          ls -la ../build
+          cd ../build && zip -q G-VILLE-linux.zip gville.x86_64 && rm gville.x86_64
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          name: G-VILLE ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          body: |
+            ## Play G-VILLE
+            Download the build for your computer:
+            - **Mac:** `G-VILLE-mac.zip`. Unzip it, then right-click the app and choose **Open** the first time.
+            - **Windows:** `G-VILLE.exe`. If SmartScreen appears, click **More info**, then **Run anyway**.
+            - **Linux:** `G-VILLE-linux.zip`
+
+            What's in it: a real-map Gainesville (OpenStreetMap) with missions, races and jobs. The Backrooms, Levels 0–30 (press **N**). Glenn's Mega Pizzaplex, a 5-night horror game at Oaks Mall with the Laith-Bot boss.
+          files: |
+            ../build/G-VILLE.exe
+            ../build/G-VILLE-mac.zip
+            ../build/G-VILLE-linux.zip
