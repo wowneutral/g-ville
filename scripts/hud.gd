@@ -338,7 +338,7 @@ func _draw_big() -> void:
 		bigmap.draw_string(font_bold, mp + Vector2(-5, 5), b[2], HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color(0, 0, 0))
 	var pp = r.position + to_map(g.ppos()) * k
 	bigmap.draw_circle(pp, 9, Color(1, 1, 1)); bigmap.draw_circle(pp, 5, Color(0.1, 0.1, 0.1))
-	bigmap.draw_string(font_bold, Vector2(r.position.x, r.position.y - 12), "GAINESVILLE, FL   ·   click to set a waypoint   ·   M to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1))
+	bigmap.draw_string(font_bold, Vector2(r.position.x, r.position.y - 12), "GAINESVILLE, FL   ·   click to set a waypoint   ·   M to close   ·   Map data © OpenStreetMap contributors (ODbL)", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1))
 
 func _big_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed:

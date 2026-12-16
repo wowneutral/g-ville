@@ -3,6 +3,7 @@ extends RefCounted
 
 const HumanS = preload("res://scripts/human.gd")
 const Kit = preload("res://scripts/br/kit.gd")
+const Anim = preload("res://scripts/pz/animatronic.gd")
 
 static func _glow(c: Color, e = 6.0) -> StandardMaterial3D:
 	var m = StandardMaterial3D.new(); m.albedo_color = c; m.emission_enabled = true; m.emission = c; m.emission_energy_multiplier = e; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; return m
@@ -37,7 +38,12 @@ static func spawn(tp: String, br, p: Vector3, cfg: Dictionary):
 			var h = _humanoid(br, "", 1.0, Color(0.88, 0.82, 0.76)); h.face_mi.visible = false
 			e.node = h; e.speed = 1.8; e.warn = "A Faceling is wandering nearby. Don't let it touch you."
 		"skinstealer":
-			var h = _humanoid(br, "", 1.38, Color(0.9, 0.86, 0.82)); h.face_mi.visible = false
+			var h = Anim.new(); br.add_child(h); h.setup("laith", 1.1, true)
+			for mi in h.find_children("*", "MeshInstance3D", true, false):
+				for si in mi.get_surface_override_material_count():
+					var m = mi.get_surface_override_material(si)
+					if m is StandardMaterial3D: m.albedo_color = Color(1.0, 0.85, 0.7); m.roughness = 0.55
+			h.set_eyes(0.0)
 			e.node = h; e.speed = 4.9; e.warn = "A Skin-Stealer is hunting. Do NOT let it reach you."
 		"mangled":
 			var h = _humanoid(br, "shadow", 1.3, Color(0.07, 0.06, 0.06))
