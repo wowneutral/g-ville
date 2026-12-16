@@ -298,11 +298,16 @@ func _test(kind: String) -> void:
 		game.body.global_position = pz.entrance; await _frames(2)
 		pz.enter(); await _frames(nf); await _shot("pz_menu")
 		pz._start_night(1)
+		if OS.get_environment("PZLIT") != "": pz._set_blackout(false); hud.visible = false
 		var views = [["pz_lobby", Vector3(0, 0.2, -25), PI, 0.08], ["pz_atrium", Vector3(-12, 0.2, -10), PI * 0.82, 0.12], ["pz_stage", Vector3(-6, 0.2, 18), PI * 0.95, 0.05], ["pz_arcade", Vector3(-26, 0.2, -6), PI * 0.85, 0.0],
-			["pz_dining", Vector3(24, 0.2, -6), PI * 1.2, 0.0], ["pz_parts", Vector3(20, 0.2, 33), PI * 0.8, -0.05], ["pz_kitchen", Vector3(24, 0.2, 16), PI * 1.25, -0.05]]
+			["pz_dining", Vector3(24, 0.2, -6), PI * 1.2, 0.0], ["pz_parts", Vector3(20, 0.2, 33), PI * 0.8, -0.05], ["pz_kitchen", Vector3(24, 0.2, 16), PI * 1.25, -0.05],
+			["pz_race", Vector3(44, 0.2, -3), -PI * 0.42, 0.12], ["pz_race2", Vector3(88, 0.2, 26), -PI * 0.25 - PI, 0.15], ["pz_daycare", Vector3(13, 0.2, 43), 2.6, 0.1], ["pz_lasertag", Vector3(-44, 0.2, 6), PI / 2, 0.05]]
+		if OS.get_environment("PZV") != "":
+			var keep = OS.get_environment("PZV").split(",")
+			views = views.filter(func(v): return v[0] in keep)
 		for v in views:
 			game.body.global_position = pz.PZ + v[1]; pz.yaw = v[2]; pz.pitch = v[3]
-			for b in pz.bots: b.n.position = v[1] + Vector3(sin(v[2]) * -7.0, 0, cos(v[2]) * -7.0); b.state = "patrol"; b.path = []
+			for b in pz.bots: b.n.position = v[1] + Vector3(sin(v[2]) * -7.0, 0, cos(v[2]) * -7.0) if OS.get_environment("PZLIT") == "" else Vector3(0, -50, 0); b.state = "patrol"; b.path = []
 			for i in nf: await get_tree().process_frame
 			await _shot(v[0])
 		pz.flash_on = true; game.body.global_position = pz.PZ + Vector3(-31, 0.2, -2); pz.yaw = PI; pz.pitch = 0.0

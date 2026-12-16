@@ -170,7 +170,7 @@ func _room(B, x0: float, z0: float, x1: float, z1: float, h: float, fm: Material
 			if h > oh + 0.1: B.box(wm, a + dir * (cuts[k] + cuts[k + 1]) * 0.5 + Vector3(0, (oh + h) * 0.5, 0), (Vector3(abs(dir.x) * (cuts[k + 1] - cuts[k]) + abs(dir.z) * 0.3, h - oh, abs(dir.z) * (cuts[k + 1] - cuts[k]) + abs(dir.x) * 0.3)))
 
 func _light(p: Vector3, c: Color, e: float, r: float, shadow = false) -> OmniLight3D:
-	e *= 1.9; r *= 1.2
+	e *= 3.2; r *= 1.35
 	var l = OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = r; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = 1.5
 	root.add_child(l); room_lights.append([l, e, c]); return l
 
@@ -180,6 +180,176 @@ func _spot(p: Vector3, at: Vector3, c: Color, e: float, ang = 30.0, rng_ = 30.0,
 
 func _label(text: String, p: Vector3, yaw_: float, c: Color, size = 96, px = 0.01) -> Label3D:
 	var l = Label3D.new(); l.text = text; l.font_size = size; l.pixel_size = px; l.modulate = c; l.position = p; l.rotation.y = yaw_; l.shaded = false; l.outline_size = 12; l.outline_modulate = Color(0, 0, 0, 0.6); root.add_child(l); return l
+
+# ================================================================== new wings: raceway, daycare, laser tag
+func _wings(B, M: Dictionary) -> Array:
+	var rng = RandomNumberGenerator.new(); rng.seed = 7
+	var E = []
+	var black = _flat(Color(0.02, 0.02, 0.025), 0.7)
+	# ---------------------------------------------------- GATOR RACEWAY (go-karts) x 40..92, z -30..30
+	var asphalt = _shader_mat("shader_type spatial; uniform sampler2D nz : repeat_enable; varying vec3 wp; void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; } void fragment(){ float n = texture(nz, wp.xz * 0.2).r; float g = texture(nz, wp.xz * 3.0).r; ALBEDO = vec3(0.16, 0.16, 0.17) * (0.8 + 0.4 * n) * (0.9 + 0.2 * g); ROUGHNESS = 0.5 + 0.3 * g; SPECULAR = 0.6; }", {"nz": Kit.noise_tex})
+	var w_race = M.plaster.call(Color(0.25, 0.5, 0.3))
+	_room(B, 40, -30, 92, 30, 13.0, asphalt, w_race, M.c_dark, {"w": [[-2, 3]]}, 4.0, Color(0.2, 1.0, 0.4))
+	_label("GATOR RACEWAY", Vector3(40.3, 7.5, 0.5), PI / 2, Color(0.3, 2.2, 0.6), 300, 0.02)
+	_label("GATOR RACEWAY", Vector3(91.7, 9.0, 0), -PI / 2, Color(0.3, 2.2, 0.6), 400, 0.025)
+	# track: a stadium oval of white-red kerbs and tyre walls
+	var kerb_r = _flat(Color(0.85, 0.08, 0.06), 0.5); var kerb_w = _flat(Color(0.92, 0.92, 0.9), 0.5)
+	var tyre = _flat(Color(0.03, 0.03, 0.03), 0.9)
+	var cx = 66.0; var cz = 0.0
+	for ring in [[10.0, 0.0], [21.0, 1.0]]:
+		var rr: float = ring[0]
+		var nseg = 72
+		for i in nseg:
+			var a0 = TAU * i / nseg; var a1 = TAU * (i + 1) / nseg
+			var sx = 1.0 if rr < 15 else 1.0
+			var ex = rr + (6.0 if rr < 15 else 3.0)
+			var p0 = Vector3(cx + cos(a0) * ex, 0.0, cz + sin(a0) * rr); var p1 = Vector3(cx + cos(a1) * ex, 0.0, cz + sin(a1) * rr)
+			var mid = (p0 + p1) * 0.5; var L = p0.distance_to(p1)
+			var dirv = (p1 - p0).normalized(); var yaw_k = atan2(dirv.x, dirv.z)
+			var km = kerb_r if i % 2 == 0 else kerb_w
+			var nrm = Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5)) * (1.0 if ring[1] > 0.5 else -1.0)
+			var sd2 = Vector3(-dirv.z, 0, dirv.x) * 0.35
+			B.quad(km, p0 - sd2 + Vector3(0, 0.015, 0), p1 - sd2 + Vector3(0, 0.015, 0), p1 + sd2 + Vector3(0, 0.015, 0), p0 + sd2 + Vector3(0, 0.015, 0))
+			B.quad(km, p0 + sd2 + Vector3(0, 0.015, 0), p1 + sd2 + Vector3(0, 0.015, 0), p1 - sd2 + Vector3(0, 0.015, 0), p0 - sd2 + Vector3(0, 0.015, 0))
+			# tyre stacks behind the kerb (not across the doorway / patrol crossings)
+			if i % 2 == 0 and abs(mid.z) > 3.5 and abs(mid.x - cx) > 3.5:
+				var tp = mid + nrm * 0.9
+				B.cyl(tyre, tp, tp + Vector3(0, 0.9, 0), 0.36, 10, true)
+				B.cyl(_flat(Color(0.95, 0.95, 0.95) if (i / 2) % 2 == 0 else Color(0.9, 0.1, 0.1), 0.6), tp + Vector3(0, 0.3, 0), tp + Vector3(0, 0.42, 0), 0.37, 10, false)
+	# start/finish gantry + chequered line
+	for k in 2:
+		for j in 18: B.box(kerb_w if (k + j) % 2 == 0 else black, Vector3(cx - 0.3 + 0.6 * k, 0.012, -20.6 + j * 0.6), Vector3(0.6, 0.02, 0.6), false)
+	B.box(_flat(Color(0.15, 0.15, 0.17), 0.4, 0.6), Vector3(cx - 0.2, 5.5, -15.5), Vector3(0.5, 0.5, 13.0), false)
+	for side in [-1.0, 1.0]: B.box(_flat(Color(0.15, 0.15, 0.17), 0.4, 0.6), Vector3(cx - 0.2, 2.75, -15.5 + side * 6.3), Vector3(0.4, 5.5, 0.4))
+	for k in 5: B.box(_neon(Color(1.0, 0.1, 0.05) if k < 3 else Color(0.1, 1.0, 0.2), 6.0), Vector3(cx - 0.5, 5.5, -17.5 + k * 1.0), Vector3(0.1, 0.35, 0.35), false)
+	# karts lined up on the grid
+	var kcols = [Color(0.9, 0.1, 0.1), Color(0.1, 0.4, 0.95), Color(1.0, 0.75, 0.1), Color(0.1, 0.8, 0.3), Color(0.9, 0.3, 0.8), Color(1.0, 0.45, 0.05)]
+	for k in 6:
+		var kp = Vector3(cx + 4.0 + (k % 2) * 3.0, 0, -19.0 + (k / 2) * 2.6 - 2.0 + (k % 2) * 1.3)
+		var km = _flat(kcols[k], 0.3, 0.3)
+		B.box(km, kp + Vector3(0, 0.3, 0), Vector3(1.9, 0.25, 1.1))
+		B.box(km, kp + Vector3(-0.85, 0.45, 0), Vector3(0.35, 0.3, 1.0), false)
+		B.box(black, kp + Vector3(0.2, 0.55, 0), Vector3(0.5, 0.5, 0.5), false)
+		for wx in [-0.7, 0.7]:
+			for wz in [-0.6, 0.6]: B.cyl(tyre, kp + Vector3(wx, 0.2, wz - 0.12), kp + Vector3(wx, 0.2, wz + 0.12), 0.2, 10, false)
+	# grandstand bleachers on the north wall
+	var seat = _flat(Color(0.06, 0.3, 0.12), 0.6)
+	for row in 6:
+		B.box(seat, Vector3(cx, 0.4 + row * 0.55, 26.0 + row * 0.6 - 2.0), Vector3(36.0, 0.8 + row * 1.1, 0.6))
+	# hanging chequered flags and spot rigs
+	for k in 6:
+		var fx = 46.0 + k * 9.0
+		B.box(_flat(Color(0.9, 0.9, 0.9), 0.6), Vector3(fx, 10.5, -28.5), Vector3(2.4, 1.6, 0.05), false)
+		for q in 4:
+			B.box(black, Vector3(fx - 0.9 + (q % 2) * 1.2, 10.9 - (q / 2) * 0.8, -28.45), Vector3(0.6, 0.4, 0.06), false)
+		_spot(Vector3(fx, 12.5, 0), Vector3(fx, 0, rng.randf_range(-15, 15)), [Color(0.3, 1.0, 0.5), Color(1.0, 0.9, 0.7), Color(0.9, 0.2, 1.0)][k % 3], 3.0, 40.0, 30.0, false)
+	for lx in [48.0, 66.0, 84.0]:
+		for lz in [-18.0, 0.0, 18.0]: _light(Vector3(lx, 10.0, lz), Color(1.0, 0.95, 0.85) if lz != 0.0 else Color(0.4, 1.0, 0.6), 1.6, 18.0)
+	NODES.merge({"race_w": Vector3(44, 0, 0.5), "race_s": Vector3(66, 0, -17), "race_c": Vector3(66, 0, 0), "race_n": Vector3(66, 0, 17), "race_e": Vector3(86, 0, 0)})
+	E.append_array([["dining", "race_w"], ["race_w", "race_s"], ["race_w", "race_n"], ["race_s", "race_e"], ["race_n", "race_e"], ["race_w", "race_c"], ["race_c", "race_e"]])
+	# ---------------------------------------------------- SUNNYSIDE DAYCARE x -16..16, z 40..68
+	var pastel_floor = _shader_mat("shader_type spatial; varying vec3 wp; void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; } void fragment(){ vec2 c = floor(wp.xz / 1.0); float k = fract(sin(dot(c, vec2(12.9, 78.2))) * 43758.5); vec3 col = k < 0.25 ? vec3(0.95, 0.55, 0.55) : (k < 0.5 ? vec3(0.55, 0.8, 0.95) : (k < 0.75 ? vec3(0.98, 0.88, 0.45) : vec3(0.6, 0.9, 0.6))); vec2 f = fract(wp.xz); float seam = step(0.97, max(f.x, f.y)); ALBEDO = col * (1.0 - seam * 0.4); ROUGHNESS = 0.8; }")
+	var w_day = M.plaster.call(Color(0.95, 0.82, 0.55))
+	_room(B, -16, 40, 16, 68, 11.0, pastel_floor, w_day, M.c_dark, {"s": [[12.5, 15.5]]}, 4.0, Color(1.0, 0.75, 0.3))
+	_label("SUNNYSIDE DAYCARE", Vector3(0, 6.5, 40.3), 0.0, Color(2.0, 1.4, 0.4), 260, 0.018)
+	_label("☀ please keep the lights ON ☀", Vector3(0, 5.4, 40.3), 0.0, Color(1.6, 1.2, 0.5), 120, 0.012)
+	# ball pit
+	var pit_wall = _flat(Color(0.2, 0.55, 0.9), 0.5)
+	for sd in [[Vector3(-12, 0, 56), Vector3(-4, 0, 56)], [Vector3(-4, 0, 56), Vector3(-4, 0, 64)], [Vector3(-4, 0, 64), Vector3(-12, 0, 64)], [Vector3(-12, 0, 64), Vector3(-12, 0, 56)]]:
+		B.wall(pit_wall, sd[0], sd[1], 0.9, 0.3)
+	var ball = SphereMesh.new(); ball.radius = 0.16; ball.height = 0.32; ball.radial_segments = 8; ball.rings = 4
+	var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = ball; mm.instance_count = 900
+	for i in 900:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(rng.randf_range(-11.7, -4.3), rng.randf_range(0.15, 0.75), rng.randf_range(56.3, 63.7))))
+		mm.set_instance_color(i, [Color(0.95, 0.15, 0.15), Color(0.15, 0.4, 0.95), Color(1.0, 0.85, 0.1), Color(0.2, 0.8, 0.3), Color(0.9, 0.3, 0.8)][i % 5])
+	var bm = StandardMaterial3D.new(); bm.vertex_color_use_as_albedo = true; bm.roughness = 0.25
+	var mmi = MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = bm; root.add_child(mmi)
+	# slide + climbing tower
+	var tower = _flat(Color(0.95, 0.4, 0.2), 0.4); var tower2 = _flat(Color(0.3, 0.75, 0.4), 0.4)
+	for k in 4:
+		B.cyl(tower2, Vector3(4 + (k % 2) * 4, 0, 50 + (k / 2) * 4), Vector3(4 + (k % 2) * 4, 4.2, 50 + (k / 2) * 4), 0.15, 8, true)
+	B.box(tower, Vector3(6, 2.2, 52), Vector3(4.4, 0.2, 4.4))
+	B.box(_flat(Color(0.95, 0.85, 0.2), 0.4), Vector3(6, 4.6, 52), Vector3(4.6, 0.8, 4.6), false)
+	var sl = _flat(Color(0.95, 0.3, 0.6), 0.25)
+	for k in 12:
+		var tt = k / 12.0
+		B.box(sl, Vector3(10.5 + tt * 4.0, 2.2 - tt * 1.9, 52), Vector3(0.4, 0.12, 1.3), false)
+	# giant sun & moon mobiles
+	var sun = _neon(Color(1.0, 0.75, 0.2), 2.5); var moon = _neon(Color(0.4, 0.55, 1.0), 2.5)
+	B.blob(sun, Vector3(-6, 8.5, 48), Vector3(1.6, 1.6, 1.6), 14)
+	for k in 12:
+		var a = TAU * k / 12.0
+		B.box(sun, Vector3(-6 + cos(a) * 2.4, 8.5 + sin(a) * 2.4, 48), Vector3(0.25, 0.9, 0.25), false)
+	B.blob(moon, Vector3(6, 8.5, 62), Vector3(1.5, 1.5, 0.6), 14)
+	B.blob(M.c_dark, Vector3(6.9, 8.8, 62.2), Vector3(1.25, 1.25, 0.7), 14)
+	# kid tables, crayons drawings on the walls
+	for k in 6:
+		var tp = Vector3(-11 + (k % 3) * 4.0, 0, 44 + (k / 3) * 4.5)
+		B.box(_flat([Color(0.9, 0.3, 0.3), Color(0.3, 0.6, 0.95), Color(0.95, 0.8, 0.2)][k % 3], 0.5), tp + Vector3(0, 0.55, 0), Vector3(1.6, 0.08, 1.0))
+		B.cyl(_flat(Color(0.9, 0.9, 0.9), 0.5), tp, tp + Vector3(0, 0.55, 0), 0.06, 6, true)
+	for k in 8:
+		var dp = Vector3(15.8, 1.6 + rng.randf_range(-0.3, 0.6), 43 + k * 3.0)
+		B.box(_flat(Color(0.98, 0.98, 0.96), 0.9), dp, Vector3(0.03, 0.9, 1.2), false)
+		_label(["GLENN", "MY FAMILY", "SUN ☀", "LAITH :)", "help", "MOON", "DONT LOOK", "friends"][k], dp + Vector3(-0.03, 0, 0), -PI / 2, [Color(0.9, 0.2, 0.2), Color(0.2, 0.3, 0.9), Color(0.9, 0.6, 0.1), Color(0.2, 0.7, 0.3)][k % 4], 64, 0.006)
+	for lx in [-9.0, 9.0]:
+		for lz in [46.0, 61.0]: _light(Vector3(lx, 8.0, lz), Color(1.0, 0.88, 0.62), 1.6, 15.0)
+	NODES.merge({"day_s": Vector3(14, 0, 43), "day": Vector3(0, 0, 54), "day_n": Vector3(0, 0, 65), "day_w": Vector3(-14, 0, 50), "day_e": Vector3(13, 0, 60)})
+	E.append_array([["stage_e", "day_s"], ["day_s", "day"], ["day", "day_n"], ["day", "day_w"], ["day", "day_e"], ["day_s", "day_e"]])
+	# ---------------------------------------------------- LASER TAG ARENA x -84..-40, z -8..30
+	var lz_floor = M.carpet
+	_room(B, -84, -8, -40, 30, 8.0, lz_floor, black, M.c_dark, {"e": [[4, 8]]}, 3.2, Color(0.1, 1.0, 1.0))
+	_label("GLENN BLAST LASER TAG", Vector3(-40.3, 4.6, 6), -PI / 2, Color(0.4, 2.2, 2.4), 200, 0.014)
+	var edge_cols = [Color(0.1, 1.0, 1.0), Color(1.0, 0.1, 0.8), Color(0.6, 1.0, 0.1), Color(1.0, 0.5, 0.0)]
+	# maze blocks in the four quadrants, leaving the two cross corridors clear for patrols
+	for qx in [-1, 1]:
+		for qz in [-1, 1]:
+			for k in 6:
+				var bx = -62.0 + qx * rng.randf_range(4.0, 19.0); var bz = 11.0 + qz * rng.randf_range(4.0, 17.0)
+				if abs(bz - 6.0) < 3.5 or abs(bx + 62.0) < 3.5: continue
+				var sz = Vector3(rng.randf_range(1.0, 5.0), 2.2, rng.randf_range(1.0, 5.0))
+				if rng.randf() < 0.5: sz = Vector3(sz.z, 2.2, sz.x)
+				B.box(black, Vector3(bx, 1.1, bz), sz)
+				var em = _neon(edge_cols[(k + qx + 2 * qz + 4) % 4], 4.0)
+				B.box(em, Vector3(bx, 2.22, bz), Vector3(sz.x + 0.04, 0.05, sz.z + 0.04), false)
+				B.box(em, Vector3(bx, 0.1, bz), Vector3(sz.x + 0.04, 0.05, sz.z + 0.04), false)
+	# blacklight fill
+	for k in 4:
+		for lz in [0.0, 20.0]: _light(Vector3(-48 - k * 10, 6.5, lz), [Color(0.4, 0.2, 1.0), Color(1.0, 0.15, 0.7), Color(0.1, 0.9, 1.0), Color(0.4, 0.2, 1.0)][k], 1.3, 13.0)
+	NODES.merge({"lz_e": Vector3(-44, 0, 6), "lz": Vector3(-62, 0, 6), "lz_n": Vector3(-62, 0, 26), "lz_s": Vector3(-62, 0, -4), "lz_w": Vector3(-80, 0, 6)})
+	E.append_array([["arcade", "lz_e"], ["lz_e", "lz"], ["lz", "lz_n"], ["lz", "lz_s"], ["lz", "lz_w"]])
+	# ---------------------------------------------------- more life everywhere: party tables, balloons, posters
+	# balloon bunches with strings
+	var bal = SphereMesh.new(); bal.radius = 0.28; bal.height = 0.66; bal.radial_segments = 10; bal.rings = 6
+	var bmm = MultiMesh.new(); bmm.transform_format = MultiMesh.TRANSFORM_3D; bmm.use_colors = true; bmm.mesh = bal
+	var spots = [Vector3(-18, 0, -9), Vector3(18, 0, -9), Vector3(-14, 0, 20), Vector3(14, 0, 20), Vector3(24, 0, 12), Vector3(38, 0, -6), Vector3(-8, 0, -28), Vector3(8, 0, -28), Vector3(-14, 0, 42), Vector3(14, 0, 42), Vector3(42, 0, 26), Vector3(42, 0, -26)]
+	bmm.instance_count = spots.size() * 6
+	var string_m = _flat(Color(0.9, 0.9, 0.9), 0.8)
+	for i in spots.size():
+		for j in 6:
+			var bp = spots[i] + Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(2.4, 3.1), rng.randf_range(-0.4, 0.4))
+			bmm.set_instance_transform(i * 6 + j, Transform3D(Basis(), bp))
+			bmm.set_instance_color(i * 6 + j, [Color(1, 0.1, 0.5), Color(0.1, 0.7, 1), Color(1, 0.85, 0.1), Color(0.6, 0.2, 1), Color(0.2, 1, 0.4), Color(1, 0.4, 0.1)][j])
+			B.cyl(string_m, spots[i] + Vector3(0, 0.0, 0), bp - Vector3(0, 0.3, 0), 0.006, 3, false)
+	var balm = StandardMaterial3D.new(); balm.vertex_color_use_as_albedo = true; balm.roughness = 0.15; balm.metallic = 0.2; balm.clearcoat_enabled = true
+	var bmi = MultiMeshInstance3D.new(); bmi.multimesh = bmm; bmi.material_override = balm; root.add_child(bmi)
+	# posters of the stars
+	for pp in [[Vector3(-21.8, 3.0, -4), PI / 2, "f_g_stare", "GLENN"], [Vector3(21.8, 3.0, 12), -PI / 2, "f_l_2", "LAITH-BOT"], [Vector3(-9.85, 2.4, -16), PI / 2, "f_g_stare", "MEET GLENN!"], [Vector3(39.8, 2.6, 8), -PI / 2, "f_l_2", "PARTY WITH LAITH"], [Vector3(91.8, 3.0, 20), -PI / 2, "f_g_stare", "FASTEST GATOR"]]:
+		var q = MeshInstance3D.new(); var qm = QuadMesh.new(); qm.size = Vector2(1.8, 2.4); q.mesh = qm
+		var fm = StandardMaterial3D.new(); fm.albedo_texture = load("res://assets/%s.png" % pp[2]); fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; fm.emission_enabled = true; fm.emission = Color(0.25, 0.2, 0.3); q.material_override = fm
+		q.position = pp[0]; q.rotation.y = pp[1]; root.add_child(q)
+		var frame = MeshInstance3D.new(); var fqm = QuadMesh.new(); fqm.size = Vector2(2.1, 3.1); frame.mesh = fqm; frame.material_override = _neon(Color(1.0, 0.2, 0.7), 2.0)
+		frame.position = pp[0] - Vector3(sin(pp[1]), 0, cos(pp[1])) * 0.01 + Vector3(0, -0.2, 0); frame.rotation.y = pp[1]; root.add_child(frame)
+		_label(pp[3], pp[0] + Vector3(0, -1.45, 0) + Vector3(sin(pp[1]), 0, cos(pp[1])) * 0.02, pp[1], Color(2.0, 1.8, 0.6), 110, 0.01)
+	# confetti on the floors
+	var conf = QuadMesh.new(); conf.size = Vector2(0.05, 0.05)
+	var cmm = MultiMesh.new(); cmm.transform_format = MultiMesh.TRANSFORM_3D; cmm.use_colors = true; cmm.mesh = conf; cmm.instance_count = 3000
+	for i in 3000:
+		var cp = Vector3(rng.randf_range(-21, 39), 0.012, rng.randf_range(-12, 38))
+		cmm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -PI / 2).rotated(Vector3.UP, rng.randf() * TAU), cp))
+		cmm.set_instance_color(i, [Color(1, 0.2, 0.6), Color(0.2, 0.8, 1), Color(1, 0.9, 0.2), Color(0.5, 1, 0.3)][i % 4])
+	var cfm = StandardMaterial3D.new(); cfm.vertex_color_use_as_albedo = true; cfm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var cmi = MultiMeshInstance3D.new(); cmi.multimesh = cmm; cmi.material_override = cfm; cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(cmi)
+	return E
 
 func _build() -> void:
 	built = true
@@ -198,9 +368,9 @@ func _build() -> void:
 	# --- rooms (z = north)
 	_room(B, -10, -30, 10, -14, 7.0, f_marble, w_lob, c_tile, {"s": [[-3, 3]], "w": [[-21, -19]], "n": [[-6, 6]]}, 4.0, Color(1, 0.3, 0.75))
 	_room(B, -22, -14, 22, 22, 14.0, checker, w_atr, c_dark, {"s": [[-6, 6]], "w": [[2, 8]], "e": [[0, 6]], "n": [[-10, 10]]}, 5.0, Color(0.2, 0.75, 1.0))
-	_room(B, -16, 22, 16, 40, 10.0, f_wood, w_atr, c_dark, {"s": [[-10, 10]], "e": [[34, 38]]}, 5.0)
-	_room(B, -40, -8, -22, 22, 6.0, carpet, w_arc, c_dark, {"e": [[2, 8]], "s": [[-31.5, -28.5]]}, 3.2, Color(0.7, 0.2, 1.0))
-	_room(B, 22, -8, 40, 14, 6.0, checker, w_din, c_tile, {"w": [[0, 6]], "n": [[28, 32]]}, 3.2, Color(1, 0.5, 0.1))
+	_room(B, -16, 22, 16, 40, 10.0, f_wood, w_atr, c_dark, {"s": [[-10, 10]], "e": [[34, 38]], "n": [[12.5, 15.5]]}, 5.0)
+	_room(B, -40, -8, -22, 22, 6.0, carpet, w_arc, c_dark, {"e": [[2, 8]], "s": [[-31.5, -28.5]], "w": [[4, 8]]}, 3.2, Color(0.7, 0.2, 1.0))
+	_room(B, 22, -8, 40, 14, 6.0, checker, w_din, c_tile, {"w": [[0, 6]], "n": [[28, 32]], "e": [[-2, 3]]}, 3.2, Color(1, 0.5, 0.1))
 	_room(B, 22, 14, 40, 30, 5.0, f_kit, w_kit, c_tile, {"s": [[28, 32]], "n": [[34, 38]]}, 3.0)
 	_room(B, 16, 30, 40, 48, 6.0, f_conc, w_par, c_dark, {"w": [[34, 38]], "s": [[34, 38]]}, 3.0)
 	_room(B, -33, -14, -27, -8, 3.5, f_off, w_off, c_tile, {"n": [[-31.5, -28.5]], "s": [[-31.5, -28.5]]}, 3.0)
@@ -326,19 +496,22 @@ func _build() -> void:
 	var E = [["lobby", "lobby_w"], ["lobby_w", "hall"], ["hall", "door_e"], ["door_e", "office"], ["office", "door_n"], ["door_n", "corr"], ["corr", "arcade_s"], ["arcade_s", "arcade"], ["arcade", "arcade_n"], ["arcade", "arcade_e"],
 		["arcade_e", "atr_w"], ["atr_w", "atrium"], ["atrium", "atr_s"], ["atr_s", "lobby"], ["atrium", "atr_n"], ["atr_c", "atr_n"], ["atr_c", "atr_s"], ["atr_c", "atr_e"], ["atr_e", "dining_w"], ["dining_w", "dining"], ["dining", "dining_n"],
 		["dining_n", "kitchen"], ["kitchen", "kitchen_n"], ["kitchen_n", "parts"], ["parts", "parts_w"], ["parts_w", "stage_e"], ["stage_e", "stage"], ["stage", "atr_n"]]
+	E.append_array(_wings(B, {"checker": checker, "carpet": carpet, "w_atr": w_atr, "c_dark": c_dark, "f_conc": f_conc, "f_wood": f_wood, "plaster": plaster}))
+	B.commit()
 	graph = AStar3D.new(); var ids = {}
 	for k in NODES: ids[k] = ids.size(); graph.add_point(ids[k], NODES[k])
 	for e in E: graph.connect_points(ids[e[0]], ids[e[1]])
 	set_meta("ids", ids)
 	CAMS = [["CAM 01  SHOW STAGE", Vector3(0, 8.5, 23), "stage"], ["CAM 02  ATRIUM", Vector3(19, 11, -11), "atrium"], ["CAM 03  ARCADE", Vector3(-24, 4.6, -6), "arcade"], ["CAM 04  PARTY ROOM", Vector3(38, 4.6, -6), "dining"],
 		["CAM 05  KITCHEN", Vector3(38, 4.0, 15), "kitchen"], ["CAM 06  PARTS & SERVICE", Vector3(38, 4.6, 46), "parts"], ["CAM 07  NORTH CORRIDOR", Vector3(-28, 3.0, -8.6), "corr"], ["CAM 08  WEST HALL", Vector3(-11, 3.0, -18.6), "hall"]]
+	CAMS.append_array([["CAM 09  GATOR RACEWAY", Vector3(90, 11, -28), "race_c"], ["CAM 10  SUNNYSIDE DAYCARE", Vector3(14, 9.5, 66), "day"], ["CAM 11  LASER TAG", Vector3(-42, 7, 28), "lz"]])
 	# --- environment: crazy neon + volumetrics
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color(0, 0, 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.35, 0.4, 0.6); env.ambient_light_energy = 0.12; env.ambient_light_sky_contribution = 0.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.45, 0.42, 0.6); env.ambient_light_energy = 0.3; env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.1
 	env.glow_enabled = true; env.glow_intensity = 0.8; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.set_glow_level(2, 1.0); env.set_glow_level(4, 0.8); env.set_glow_level(6, 0.5)
-	env.ssao_enabled = true; env.ssao_intensity = 2.5; env.ssil_enabled = true; env.ssr_enabled = true; env.ssr_max_steps = 64
+	env.ssao_enabled = true; env.ssao_intensity = 2.5; env.ssil_enabled = g.E.quality >= 3; env.ssr_enabled = g.E.quality >= 2; env.ssr_max_steps = 48
 	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.006; env.volumetric_fog_albedo = Color(0.9, 0.9, 0.95); env.volumetric_fog_emission = Color(0.0, 0.0, 0.0); env.volumetric_fog_length = 48.0; env.volumetric_fog_anisotropy = 0.4
 	env.adjustment_enabled = true; env.adjustment_contrast = 1.22; env.adjustment_saturation = 1.4
 	chase_p = _player("chase", true, -80.0); chase_p.play()
@@ -460,7 +633,7 @@ func _set_blackout(on: bool) -> void:
 		if on and randf() < 0.25: l.light_energy = L[1] * 0.35; l.light_color = Color(1, 0.1, 0.08)
 		elif not on: l.light_color = L[2]
 	for nm in neon: nm[0].emission_energy_multiplier = nm[1] * (0.08 if on else 1.0)
-	env.ambient_light_energy = 0.03 if on else 0.12
+	env.ambient_light_energy = 0.04 if on else 0.3
 
 func _add_task(kind: String, p: Vector3) -> void:
 	var n = Node3D.new(); n.position = p; root.add_child(n)
