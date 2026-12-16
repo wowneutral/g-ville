@@ -261,6 +261,8 @@ func _process(rdt: float) -> void:
 			c.h.global_position = c.pos; c.h.yaw = c.yaw; c.h.speed = 0.0
 		c.h.tick(dt, cam.global_position)
 	E.sky.sun.directional_shadow_max_distance = E.sky.sun.directional_shadow_max_distance
+	if mode == "play" and P.car: _stunts(rdt)
+	else: _drift_s = 0.0; _air = 0.0
 	var night: float = E.night_amount()
 	W.update_time(night, E.hour())
 	W.update_lamp_lights(cam.global_position, night if not (br and br.active) and (pz == null or pz.mode == "") else 0.0, rdt)
@@ -591,6 +593,39 @@ var first_person = false
 func fp_active() -> bool:
 	return P.car == null and (first_person or (br != null and br.active and not br_third))
 var br_third = false
+# ------------------------------------------------------------ arcade stunts: air time, drifts, near misses pay out
+var _air = 0.0
+var _drift_s = 0.0
+var _drift_t = 0.0
+var _near_cd = 0.0
+func _stunts(dt: float) -> void:
+	var c = P.car
+	if c.grounded == 0 and c.speed > 6.0: _air += dt
+	elif _air > 0.0:
+		if _air > 0.7:
+			var pay = int(_air * _air * 60.0) + 20
+			hud.stunt("AIR TIME  %.1fs   +$%d" % [_air, pay], Color(0.4, 0.9, 1.0)); add_money(pay)
+		_air = 0.0
+	var spd = abs(c.speed)
+	var lat = abs(c.linear_velocity.dot(c.global_transform.basis.x))
+	if c.grounded >= 3 and spd > 9.0 and lat > 3.2:
+		_drift_s += dt * lat * 12.0; _drift_t = 0.6
+		if int(_drift_s) % 40 < 3: hud.stunt("DRIFT  %d" % int(_drift_s), Color(1.0, 0.75, 0.2))
+	elif _drift_t > 0.0:
+		_drift_t -= dt
+		if _drift_t <= 0.0:
+			if _drift_s > 60.0:
+				var pay = int(_drift_s * 0.6)
+				hud.stunt("DRIFT  %d   +$%d" % [int(_drift_s), pay], Color(1.0, 0.75, 0.2)); add_money(pay)
+			_drift_s = 0.0
+	_near_cd -= dt
+	if spd > 18.0 and _near_cd <= 0.0:
+		for o in cars:
+			if o == c or o.wrecked: continue
+			var d = o.global_position.distance_to(c.global_position)
+			if d < 3.3 and d > 1.6 and (o.linear_velocity - c.linear_velocity).length() > 14.0:
+				hud.stunt("NEAR MISS   +$25", Color(0.6, 1.0, 0.5)); add_money(25); _near_cd = 1.2; break
+
 func _update_camera(dt: float) -> void:
 	mouse_idle += dt
 	if Input.is_action_just_pressed("camera"):

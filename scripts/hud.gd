@@ -165,6 +165,16 @@ func feed_note(text: String, col: Color) -> void:
 	var tw = create_tween(); tw.tween_property(l, "offset_top", 120.0, 1.6); tw.parallel().tween_property(l, "modulate:a", 0.0, 1.6); tw.tween_callback(l.queue_free)
 
 # ---------------------------------------------------------------- tick
+var stunt_lbl: Label
+var stunt_t = 0.0
+func stunt(text: String, col: Color) -> void:
+	if stunt_lbl == null:
+		stunt_lbl = Label.new(); stunt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stunt_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); stunt_lbl.position = Vector2(-400, -210); stunt_lbl.size = Vector2(800, 80)
+		stunt_lbl.add_theme_font_size_override("font_size", 40); stunt_lbl.add_theme_constant_override("outline_size", 10); stunt_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		add_child(stunt_lbl)
+	stunt_lbl.text = text; stunt_lbl.add_theme_color_override("font_color", col); stunt_t = 2.2; stunt_lbl.modulate.a = 1.0; stunt_lbl.scale = Vector2.ONE * 1.25; stunt_lbl.pivot_offset = Vector2(400, 40)
+
 var fps_lbl: Label
 var _fps_t = 0.0
 func toggle_fps() -> void:
@@ -175,6 +185,8 @@ func toggle_fps() -> void:
 	fps_lbl.visible = not fps_lbl.visible
 
 func tick(dt: float) -> void:
+	if stunt_lbl and stunt_t > 0.0:
+		stunt_t -= dt; stunt_lbl.modulate.a = clampf(stunt_t / 0.5, 0.0, 1.0); stunt_lbl.scale = stunt_lbl.scale.lerp(Vector2.ONE, dt * 10.0)
 	if fps_lbl and fps_lbl.visible:
 		_fps_t -= dt
 		if _fps_t <= 0.0:

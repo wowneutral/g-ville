@@ -385,7 +385,7 @@ func _physics_process(dt: float) -> void:
 	steer = move_toward(steer, steer_in * max_steer, dt * (2.6 if abs(steer_in) > 0.01 else 5.0))
 	var space = get_world_3d().direct_space_state
 	grounded = 0
-	var rest = 0.38; var k_spring: float = mass * 9.8 / 4.0 / 0.16; var c_damp: float = 2.0 * sqrt(k_spring * mass / 4.0) * 0.38
+	var rest = 0.38; var k_spring: float = mass * 9.8 / 4.0 / 0.12; var c_damp: float = 2.0 * sqrt(k_spring * mass / 4.0) * 0.62   # firmer, well-damped (no boaty bouncing)
 	var drive_n = 4.0 if S.get("awd", false) else 2.0
 	var eng = 0.0
 	if throttle > 0.0:
