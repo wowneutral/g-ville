@@ -17,6 +17,7 @@ func _init():
 	var v = OS.get_environment("VIEW")
 	if v == "face": cam.position = Vector3(-2.0, 1.68, 1.3)
 	elif v == "gun": cam.position = Vector3(1.2, 1.6, 1.6)
+	elif v == "q34": cam.position = Vector3(-1.2, 1.7, 0.9)
 	else: cam.position = Vector3(0, 1.3, 6.5)
 func _process(dt):
 	frames += 1
@@ -24,6 +25,7 @@ func _process(dt):
 		var v = OS.get_environment("VIEW")
 		if v == "face": cam.look_at(Vector3(-2.0, 1.62, 0))
 		elif v == "gun": cam.look_at(Vector3(-0.5, 1.35, 0))
+		elif v == "q34": cam.look_at(Vector3(-2.0, 1.62, 0))
 		else: cam.look_at(Vector3(0, 0.95, 0))
 	for p in people: p.tick(1.0 / 30.0, cam.global_position)
 	if frames == 20:

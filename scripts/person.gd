@@ -270,7 +270,7 @@ func _photo_face(face: String, skin: Color) -> void:
 	face_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var hb = skel.get_bone_global_rest(skel.find_bone("Head")).origin
 	# unit-sphere patch around the head centre, facing +Z (model forward)
-	_head_attach(face_mi, Transform3D(Basis().scaled(Vector3(0.108, 0.124, 0.126)), Vector3(0, hb.y + 0.097, 0.0)))
+	_head_attach(face_mi, Transform3D(Basis().scaled(Vector3(0.112, 0.126, 0.142)), Vector3(0, hb.y + 0.097, -0.004)))
 
 func _cop_cap() -> void:
 	var hb = skel.get_bone_global_rest(skel.find_bone("Head")).origin

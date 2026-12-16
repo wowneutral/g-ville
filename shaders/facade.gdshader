@@ -100,7 +100,7 @@ void fragment() {
 			METALLIC = style == 7 ? 0.6 : 0.0;
 			ROUGHNESS = 0.6;
 		} else if (win > 0.5) {
-			float lit = step(0.5, r) * night * (glass ? 0.8 : 1.0);
+			float lit = step(0.5, r) * night * (glass ? 0.4 : 0.8);
 			vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), step(0.85, r));
 			float blind = step(0.75, fract(r * 7.3)) * step(f.y, mix(wy0, wy1, 0.55 + 0.4 * fract(r * 3.1)));
 			vec3 inside = mix(vec3(0.02, 0.025, 0.03), vec3(0.16, 0.15, 0.13), blind) * (0.6 + 0.8 * fract(r * 11.0));
@@ -112,7 +112,7 @@ void fragment() {
 			METALLIC = glass ? 0.7 : 0.15;
 			ROUGHNESS = glass ? 0.03 : 0.08;
 			SPECULAR = 0.6;
-			EMISSION = warm * lit * (0.7 + 0.7 * fract(r * 5.7)) * (1.0 - blind * 0.5) + (ground ? vec3(1.0, 0.85, 0.6) * night * 1.2 : vec3(0.0));
+			EMISSION = warm * lit * (0.7 + 0.7 * fract(r * 5.7)) * (1.0 - blind * 0.5) + (ground ? vec3(1.0, 0.8, 0.55) * night * 0.45 : vec3(0.0));
 		} else {
 			if (glass) base = vec3(0.12, 0.13, 0.14);
 			ALBEDO = base;
