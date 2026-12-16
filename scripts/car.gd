@@ -117,7 +117,7 @@ func setup(t: String, col = null) -> void:
 						if ch is MeshInstance3D: mi = ch
 					_fcache.wheels[w.node.name] = [w.node.transform, mi.mesh if mi else null, mi.transform if mi else Transform3D()]
 	_lights()
-	if t != "sports": _merge_lights()
+	# (body parts stay separate: merging the lofted body broke its shading)
 
 static func _xf_to(root: Node3D, n: Node3D) -> Transform3D:
 	var t = n.transform; var p = n.get_parent()
@@ -126,6 +126,7 @@ static func _xf_to(root: Node3D, n: Node3D) -> Transform3D:
 
 static func _merge_into(root: Node3D, exclude: Array, vis = 0.0, shallow = false) -> MeshInstance3D:
 	# bakes the static MeshInstances under root into one mesh (one surface per material) - far fewer draw calls
+	if OS.get_environment("NOMERGE") != "": return null
 	var groups = {}; var order = []; var kill = []
 	var list = root.get_children() if shallow else root.find_children("*", "MeshInstance3D", true, false)
 	for mi in list:
@@ -142,22 +143,20 @@ static func _merge_into(root: Node3D, exclude: Array, vis = 0.0, shallow = false
 			if mat == null: mat = mi.mesh.surface_get_material(si)
 			if not groups.has(mat):
 				var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); groups[mat] = st; order.append(mat)
-			var tmp = SurfaceTool.new(); tmp.create_from(mi.mesh, si)
-			var arr = tmp.commit_to_arrays()
+			# normalise every source surface to the same vertex format (pos/normal/uv/index), then append
+			var arr = mi.mesh.surface_get_arrays(si)
 			var lean = []; lean.resize(Mesh.ARRAY_MAX)
-			var vv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var nn = arr[Mesh.ARRAY_NORMAL]
-			for i in vv.size(): vv[i] = xf * vv[i]
-			if nn != null:
-				var n2: PackedVector3Array = nn
-				for i in n2.size(): n2[i] = (xf.basis * n2[i]).normalized()
-				lean[Mesh.ARRAY_NORMAL] = n2
-			lean[Mesh.ARRAY_VERTEX] = vv
-			if arr[Mesh.ARRAY_TEX_UV] != null: lean[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
+			lean[Mesh.ARRAY_VERTEX] = arr[Mesh.ARRAY_VERTEX]
+			var nv: int = arr[Mesh.ARRAY_VERTEX].size()
+			if arr[Mesh.ARRAY_NORMAL] != null and arr[Mesh.ARRAY_NORMAL].size() == nv: lean[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
+			if arr[Mesh.ARRAY_TEX_UV] != null and arr[Mesh.ARRAY_TEX_UV].size() == nv: lean[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
 			else:
-				var uv = PackedVector2Array(); uv.resize(vv.size()); lean[Mesh.ARRAY_TEX_UV] = uv
+				var uv = PackedVector2Array(); uv.resize(nv); lean[Mesh.ARRAY_TEX_UV] = uv
+			if lean[Mesh.ARRAY_NORMAL] == null:
+				var nn = PackedVector3Array(); nn.resize(nv); nn.fill(Vector3.UP); lean[Mesh.ARRAY_NORMAL] = nn
 			if arr[Mesh.ARRAY_INDEX] != null: lean[Mesh.ARRAY_INDEX] = arr[Mesh.ARRAY_INDEX]
 			var am0 = ArrayMesh.new(); am0.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lean)
-			groups[mat].append_from(am0, 0, Transform3D.IDENTITY)
+			groups[mat].append_from(am0, 0, xf)
 		kill.append(mi)
 	if kill.size() < 2: return null
 	var am = ArrayMesh.new()
@@ -181,7 +180,7 @@ static func _shared(key: String) -> StandardMaterial3D:
 	if _mat_cache.has(key): return _mat_cache[key]
 	var m = StandardMaterial3D.new()
 	match key:
-		"glass": m.albedo_color = Color(0.03, 0.045, 0.055, 0.5); m.metallic = 0.3; m.roughness = 0.02; m.specular = 1.0; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"glass": m.albedo_color = Color(0.03, 0.045, 0.055, 0.78); m.metallic = 0.3; m.roughness = 0.02; m.specular = 1.0; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"tire": m.albedo_color = Color(0.035, 0.035, 0.035); m.roughness = 0.85
 		"rim": m.albedo_color = Color(0.75, 0.76, 0.78); m.metallic = 0.95; m.roughness = 0.22
 		"trim": m.albedo_color = Color(0.03, 0.03, 0.035); m.roughness = 0.55; m.metallic = 0.2
@@ -219,7 +218,7 @@ func _build_ferrari() -> void:
 	var fl = body_root.find_child("wheel_fl", true, false)
 	# the model's real nose is the end its "wheel_f*" nodes are NOT on (names in the source file are swapped):
 	# put the nose at -Z (our forward)
-	if fl and _rel_xform(fl).origin.z < 0: body_root.rotation.y = PI
+	if fl and _rel_xform(fl).origin.z > 0: body_root.rotation.y = PI
 	body_root.position.y = -aabb.position.y * sc
 
 func _rel_xform(n: Node3D) -> Transform3D:
@@ -309,7 +308,6 @@ func _build_body() -> void:
 	if type != "bus":
 		for sx in [-1.0, 1.0]:
 			_detail(Vector3(0.2, 0.12, 0.1), paint_mat, Vector3(sx * (S.W * 0.5 + 0.1), cy + 0.1, cabf + 0.12))
-			_detail(Vector3(0.02, 0.5, S.len * 0.42), _shared("trim"), Vector3(sx * (S.W * 0.5 + 0.075), cy - 0.25, cabf + S.len * 0.2))
 	_detail(Vector3(0.52, 0.12, 0.02), _shared("plate"), Vector3(0, 0.5, zfront - 0.1))
 	_detail(Vector3(0.52, 0.12, 0.02), _shared("plate"), Vector3(0, 0.6, zrear + 0.1))
 	_detail(Vector3(S.W * 0.55, 0.16, 0.03), _shared("trim"), Vector3(0, 0.62, zfront + 0.04))

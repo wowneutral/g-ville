@@ -152,6 +152,26 @@ func _test(kind: String) -> void:
 			await get_tree().physics_frame
 			if i % 30 == 29: print("t=", (i + 1) / 60.0, " v=", snappedf(c.speed, 0.1), " g=", c.grounded, " y=", snappedf(c.global_position.y, 0.01), " up=", snappedf(c.global_transform.basis.y.y, 0.02), " pitch=", snappedf(c.rotation.x, 0.01), " comps=", c.wheels.map(func(w): return snappedf(w.comp, 0.02)), " av=", c.angular_velocity.snappedf(0.01))
 		Input.action_release("fwd")
+	elif kind == "carside":
+		# side view of each car type moving forward: the leading end must be the nose (headlights)
+		ai.frozen = true
+		var fb = StaticBody3D.new(); var fcs = CollisionShape3D.new(); var fbx = BoxShape3D.new(); fbx.size = Vector3(600, 1, 600); fcs.shape = fbx; fb.add_child(fcs); add_child(fb); fb.global_position = Vector3(0, -500.5, 0)
+		var fl = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(600, 600); fl.mesh = pm; add_child(fl); fl.global_position = Vector3(0, -499.99, 0)
+		for tp in (OS.get_environment("CT").split(",") if OS.get_environment("CT") != "" else ["sports", "sedan", "suv", "police"]):
+			var c = game.spawn_car(tp, Vector3(0, -499.4, 0), 0.0); c.driver = null; c.npc = false; c.ai = null
+			game.body.global_position = Vector3(30, -498, 0)
+			for i in 40: await get_tree().physics_frame
+			for i in 50:
+				await get_tree().physics_frame; c.throttle = 1.0; c.brake = 0.0; c.steer_in = 0.0
+			var v = c.linear_velocity; var p = c.global_position
+			game.mode = "cutscene"
+			game.cam.global_position = p + Vector3(9, 1.6, 0) * 1.0 + Vector3(0, 0, 0)
+			game.cam.look_at(p + Vector3(0, 0.6, 0))
+			await get_tree().process_frame; await get_tree().process_frame
+			print("CARSIDE ", tp, " vel ", v, " fwd ", -c.global_transform.basis.z)
+			await _shot("side_" + tp)
+			game.remove_car(c); game.mode = "play"
+		get_tree().quit(); return
 	elif kind == "dyn":
 		# vehicle dynamics metrics on open ground past the edge of town
 		ai.TRAFFIC_N = 0; ai.PED_N = 0
