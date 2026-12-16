@@ -443,7 +443,7 @@ func toggle_car() -> void:
 		body.global_position = Vector3(p.x, c.global_position.y + 0.3, p.z); body.velocity = Vector3.ZERO; body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 		c.throttle = 0; c.brake = 0.4; c.handbrake = true; c.steer_in = 0
 		c.driver = null; c.remove_headlights()
-		P.h.sit_in(null); P.h.hide_model(false); P.h.yaw = c.heading(); P.car = null
+		P.h.sit_in(null); P.h.hide_model(false); P.h.yaw = c.heading(); P.car = null; c.player_driven = false
 		au.sfx("door", c.global_position); au.set_radio(false)
 		hud.show_speed(false)
 		cam_yaw = P.h.yaw + PI
@@ -458,7 +458,7 @@ func toggle_car() -> void:
 			return
 		ai.release_car(c)
 		c.npc = false; c.driver = P.who; c.handbrake = false; c.brake = 0.0
-		P.car = c; P.h.sit_in(c); body.process_mode = Node.PROCESS_MODE_DISABLED; aiming = false; P.h.aim = false
+		P.car = c; c.player_driven = true; P.h.sit_in(c); body.process_mode = Node.PROCESS_MODE_DISABLED; aiming = false; P.h.aim = false
 		c.add_headlights(); c.set_night(E.night_amount())
 		au.sfx("door", c.global_position)
 		cam_yaw = c.heading() + PI

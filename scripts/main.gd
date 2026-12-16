@@ -158,7 +158,7 @@ func _test(kind: String) -> void:
 		var fb = StaticBody3D.new(); var fcs = CollisionShape3D.new(); var fbx = BoxShape3D.new(); fbx.size = Vector3(600, 1, 600); fcs.shape = fbx; fb.add_child(fcs); add_child(fb); fb.global_position = Vector3(0, -500.5, 0)
 		var fl = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(600, 600); fl.mesh = pm; add_child(fl); fl.global_position = Vector3(0, -499.99, 0)
 		for tp in (OS.get_environment("CT").split(",") if OS.get_environment("CT") != "" else ["sports", "sedan", "suv", "police"]):
-			var c = game.spawn_car(tp, Vector3(0, -499.4, 0), 0.0); c.driver = null; c.npc = false; c.ai = null
+			var c = game.spawn_car(tp, Vector3(0, -499.4, 0), 0.0); c.driver = null; c.npc = false; c.ai = null; c.player_driven = true
 			game.body.global_position = Vector3(30, -498, 0)
 			for i in 40: await get_tree().physics_frame
 			for i in 50:
@@ -181,7 +181,7 @@ func _test(kind: String) -> void:
 		for tp in (OS.get_environment("CT").split(",") if OS.get_environment("CT") != "" else ["sports", "sedan", "suv"]):
 			var res = []
 			# 1) launch + top speed
-			var c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null
+			var c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null; c.player_driven = true
 			for i in 30: await get_tree().physics_frame
 			var t100 = -1.0; var t = 0.0
 			print("dyn start ", tp, " pos ", c.global_position, " fps ", Engine.get_frames_per_second())
@@ -194,7 +194,7 @@ func _test(kind: String) -> void:
 			res.append("0-100 %.1fs top %.0f km/h" % [t100, c.speed * 3.6])
 			game.remove_car(c)
 			# 2) braking 100->0
-			c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null
+			c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null; c.player_driven = true
 			for i in 20: await get_tree().physics_frame
 			c.linear_velocity = -c.global_transform.basis.z * 27.78
 			var p0 = c.global_position; var bt = 0.0
@@ -205,7 +205,7 @@ func _test(kind: String) -> void:
 			game.remove_car(c)
 			# 3) steady full-lock turn at 50 km/h and lane change at 110 km/h
 			for test in [[13.9, "turn"], [30.5, "lane"]]:
-				c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null
+				c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null; c.player_driven = true
 				for i in 20: await get_tree().physics_frame
 				c.linear_velocity = -c.global_transform.basis.z * test[0]
 				var maxslip = 0.0; var spun = false; var yawr = 0.0; var h0 = c.heading()

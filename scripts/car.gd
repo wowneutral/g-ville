@@ -371,6 +371,7 @@ func set_night(n: float) -> void:
 	head_mat.emission_energy_multiplier = 0.3 + n * 6.0
 	for h in headlights: h.light_energy = n * 5.0
 
+var player_driven = false
 func _physics_process(dt: float) -> void:
 	if wrecked:
 		throttle = 0; brake = 1; steer_in = 0
@@ -381,7 +382,7 @@ func _physics_process(dt: float) -> void:
 	var spd: float = abs(speed)
 	# steering (speed-sensitive)
 	var max_steer = lerpf(0.62, 0.14, clampf(spd / 45.0, 0.0, 1.0))
-	steer = move_toward(steer, steer_in * max_steer, dt * (3.2 if abs(steer_in) > 0.01 else 4.5))
+	steer = move_toward(steer, steer_in * max_steer, dt * (2.6 if abs(steer_in) > 0.01 else 5.0))
 	var space = get_world_3d().direct_space_state
 	grounded = 0
 	var rest = 0.38; var k_spring: float = mass * 9.8 / 4.0 / 0.16; var c_damp: float = 2.0 * sqrt(k_spring * mass / 4.0) * 0.38
@@ -436,6 +437,17 @@ func _physics_process(dt: float) -> void:
 		slip_amount = max(slip_amount, abs(alpha) * 2.0 + (0.6 if (driven and throttle > 0.8 and spd < 7.0 and S.eng > 9000) else 0.0) + (0.5 if handbrake and spd > 6 and not w.front else 0.0))
 		apply_force(wf * fx + wr * fy, r)
 		w.spin += vlong * dt / S.rad
+	# arcade assists: the car goes where you point it (yaw follows steering, no sideways skating, no wobble)
+	if grounded >= 3 and not handbrake and spd > 2.0:
+		var wb: float = abs(S.wb) if S.has("wb") else S.len * 0.6
+		var want_yaw = -speed * tan(steer) / wb
+		var yaw_err = want_yaw - angular_velocity.dot(up)
+		apply_torque(up * yaw_err * mass * (2.2 if player_driven else 1.2))
+		var vlat_body = v.dot(right)
+		apply_central_force(-right * vlat_body * mass * (1.6 if player_driven else 0.8) * clampf(spd / 10.0, 0.3, 1.0))
+		# damp roll/pitch wobble
+		var av = angular_velocity; var yawv = up * av.dot(up)
+		apply_torque(-(av - yawv) * mass * 0.9)
 	# anti-roll bars
 	if comps.size() == 4:
 		for pair in [[0, 1], [2, 3]]:
@@ -458,7 +470,7 @@ func _physics_process(dt: float) -> void:
 		if flip_t > 2.5:
 			flip_t = 0.0
 			global_transform = Transform3D(Basis(Vector3.UP, atan2(-fwd.x, -fwd.z)), global_position + Vector3(0, 1.2, 0))
-			linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO
+			linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; reset_physics_interpolation()
 	else: flip_t = 0.0
 	# impacts (velocity change not explained by our own forces)
 	var dv = (linear_velocity - prev_vel).length()
