@@ -105,7 +105,10 @@ void fragment() {
 			float blind = step(0.75, fract(r * 7.3)) * step(f.y, mix(wy0, wy1, 0.55 + 0.4 * fract(r * 3.1)));
 			vec3 inside = mix(vec3(0.02, 0.025, 0.03), vec3(0.16, 0.15, 0.13), blind) * (0.6 + 0.8 * fract(r * 11.0));
 			if (ground) inside = vec3(0.05, 0.05, 0.05) + vec3(0.25, 0.2, 0.12) * step(0.4, r);
-			ALBEDO = glass ? mix(vec3(0.05, 0.08, 0.1), inside, 0.3) : inside;
+			// fake sky reflection so glass never reads as a black hole
+			float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+			vec3 skyc = mix(vec3(0.42, 0.52, 0.62), vec3(0.62, 0.7, 0.78), f.y) * (1.0 - 0.85 * night);
+			ALBEDO = (glass ? mix(vec3(0.05, 0.08, 0.1), inside, 0.3) : inside) + skyc * (0.18 + 0.5 * fres);
 			METALLIC = glass ? 0.7 : 0.15;
 			ROUGHNESS = glass ? 0.03 : 0.08;
 			SPECULAR = 0.6;
