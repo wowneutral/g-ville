@@ -65,7 +65,30 @@ func _spawn_traffic(c: Vector3, rmin: float, rmax: float, type = "") -> Node:
 	car.driver = "npc"; car.npc = true
 	car.linear_velocity = dir * float(W.roads[int(e.road)].speed) * 0.7
 	car.ai = {"e": ei, "from": from, "lane": lane, "next": -1, "turn": [], "ti": 0, "stuck": 0.0, "rev": 0.0, "mul": randf_range(0.82, 1.1), "honk": 0.0, "mode": "lane", "lost": 0.0}
+	add_driver(car)
 	return car
+
+func add_driver(car, cop = false) -> void:
+	# a real person at the wheel (you can see them through the glass)
+	if car.has_meta("drv"): return
+	var d = HumanS.new(); g.add_child(d); d.setup({"cop": cop or car.cop or car.type == "police"})
+	d.sit_in(car); car.set_meta("drv", d)
+
+func drop_driver(car) -> void:
+	if car.has_meta("drv"):
+		var d = car.get_meta("drv")
+		if is_instance_valid(d): d.queue_free()
+		car.remove_meta("drv")
+
+func _drivers_tick(dt: float) -> void:
+	var cp = g.cam.global_position
+	for car in g.cars:
+		if not car.has_meta("drv"): continue
+		var d = car.get_meta("drv")
+		if not is_instance_valid(d): car.remove_meta("drv"); continue
+		if car.driver != "npc" or car.wrecked: drop_driver(car); continue
+		if car.global_position.distance_squared_to(cp) < 70.0 * 70.0: d.hide_model(false); d.tick(dt, cp)
+		else: d.hide_model(true)
 
 func _spawn_parked(c: Vector3, rmin: float, rmax: float) -> bool:
 	var ei = W.rand_edge_near(c, rmax); var e = W.edges[ei]; var R = W.roads[int(e.road)]
@@ -115,6 +138,7 @@ func tick(dt: float) -> void:
 		if car.cop and car.ai.get("mode", "") == "chase": _cop_drive(car, dt)
 		else: _traffic_drive(car, dt)
 	_peds_tick(dt)
+	_drivers_tick(dt)
 	_car_vs_peds()
 
 # ------------------------------------------------------------------ traffic driving
@@ -294,6 +318,7 @@ func _cop_drive(car, dt: float) -> void:
 	a.stuck_far = a.get("stuck_far", 0.0) + dt if abs(car.speed) < 2.0 else 0.0
 
 func _cops_exit(car) -> void:
+	drop_driver(car)
 	for i in 2:
 		var side: Vector3 = car.global_transform.basis.x * (-1.0 if i == 0 else 1.0) * (car.S.W * 0.5 + 0.9)
 		var p: Vector3 = car.global_position + side
@@ -375,6 +400,7 @@ func _remove_ped(p) -> void:
 	if is_instance_valid(p.h): p.h.queue_free()
 
 func eject_driver(car) -> void:
+	drop_driver(car)
 	var side: Vector3 = car.global_transform.basis.x * -(car.S.W * 0.5 + 0.8)
 	var p = _make_ped(car.global_position + side, {"state": "down"})
 	p.h.knock(2.5); p.timer = 2.5; p.flee = g.ppos()

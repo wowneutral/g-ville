@@ -417,6 +417,7 @@ func spawn_car(type: String, pos: Vector3, yaw: float, col = null) -> Node:
 	return c
 
 func remove_car(c) -> void:
+	ai.drop_driver(c)
 	if OS.get_environment("DBGRM") != "": print("remove_car ", c.type, " ", get_stack())
 	cars.erase(c)
 	if c == P.car: return
