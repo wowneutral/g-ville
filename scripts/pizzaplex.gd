@@ -62,6 +62,11 @@ var mbox: AudioStreamPlayer
 var music: AudioStreamPlayer
 var shadow_t = 30.0
 var decor = []
+var breath = 100.0
+var hold_breath = false
+var exposed_t = 0.0
+var event_t = 15.0
+var lbl_obj: Label
 # office night
 var cam_yaw = 0.0
 var hour = 0.0
@@ -91,6 +96,21 @@ var laser_on = false
 var laser_ang = 0.0
 var charge = {}
 var strobe = []
+
+const PHONE = {
+	1: ["Hello, hello? Uh, welcome to your first night at Glenn's Mega Pizzaplex.", "The power's been tripping all week. Flip the three breakers and you can head home.", "Oh, and the animatronics get a little... wander-y at night. If one sees you, hide. The lockers work great."],
+	2: ["Hey, you made it to night two! Management dropped Faz-Tokens all over the building. Grab them.", "The Gator gets a little excited. Point your flashlight at him and he freezes. Don't ask me why."],
+	3: ["Tonight you're in the security office. Doors, lights, cameras. Classic.", "Watch your power. If it runs out... well. Just don't let it run out."],
+	4: ["Uh, so there's been a blackout. Find four fuses and get the generator in Parts and Service running.", "Laith only moves when you're not looking at him. So... keep looking at him.", "And if you see a shadow that looks like Glenn... shine your light on it. Please."],
+	5: ["Okay. This is it. Laith-bot took over the atrium. I'm, uh, not gonna stay on the phone for this one. Good luck."],
+}
+
+func _phone(n: int) -> void:
+	await get_tree().create_timer(5.5).timeout
+	for line in PHONE.get(n, []):
+		if night != n or mode in ["menu", "", "jumpscare", "won"]: return
+		g.hud.say("Phone", line)
+		await get_tree().create_timer(2.6 + line.length() * 0.058).timeout
 
 const NIGHTS = {
 	1: {"name": "NIGHT 1 · FIRST SHIFT", "sub": "The power's out. Flip the 3 breakers, then get out through the lobby.", "bots": ["glenn"], "tasks": "breakers3"},
@@ -124,11 +144,16 @@ func _shader_mat(code: String, params = {}) -> ShaderMaterial:
 	return m
 
 ## room: rect [x0,z0,x1,z1], walls inset 0.15; openings per side as [[a,b], ...] along that side; h = height
-func _room(B, x0: float, z0: float, x1: float, z1: float, h: float, fm: Material, wm: Material, cm: Material, op = {}, oh = 3.0) -> void:
+func _room(B, x0: float, z0: float, x1: float, z1: float, h: float, fm: Material, wm: Material, cm: Material, op = {}, oh = 3.0, neon_col = null) -> void:
 	B.quad(fm, Vector3(x0, 0, z1), Vector3(x1, 0, z1), Vector3(x1, 0, z0), Vector3(x0, 0, z0), [Vector2(x0, z1), Vector2(x1, z1), Vector2(x1, z0), Vector2(x0, z0)])
 	B.col(Vector3((x0 + x1) * 0.5, -0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, 1, z1 - z0))
 	if cm: B.quad(cm, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1)); B.col(Vector3((x0 + x1) * 0.5, h + 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, 1, z1 - z0))
 	var i = 0.15
+	if neon_col != null:
+		var nm = _neon(neon_col, 5.0); var y = min(h - 0.6, 3.6)
+		for seg in [[Vector3(x0 + 0.32, y, z0 + 0.32), Vector3(x1 - x0 - 0.6, 0.06, 0.04), Vector3((x0 + x1) * 0.5, y, z0 + 0.32)], [null, Vector3(x1 - x0 - 0.6, 0.06, 0.04), Vector3((x0 + x1) * 0.5, y, z1 - 0.32)],
+			[null, Vector3(0.04, 0.06, z1 - z0 - 0.6), Vector3(x0 + 0.32, y, (z0 + z1) * 0.5)], [null, Vector3(0.04, 0.06, z1 - z0 - 0.6), Vector3(x1 - 0.32, y, (z0 + z1) * 0.5)]]:
+			B.box(nm, seg[2], seg[1], false)
 	var sides = {"s": [Vector3(x0, 0, z0 + i), Vector3(x1, 0, z0 + i), x0], "n": [Vector3(x0, 0, z1 - i), Vector3(x1, 0, z1 - i), x0], "w": [Vector3(x0 + i, 0, z0), Vector3(x0 + i, 0, z1), z0], "e": [Vector3(x1 - i, 0, z0), Vector3(x1 - i, 0, z1), z0]}
 	for sd in sides:
 		var a: Vector3 = sides[sd][0]; var b: Vector3 = sides[sd][1]; var base: float = sides[sd][2]
@@ -142,7 +167,7 @@ func _room(B, x0: float, z0: float, x1: float, z1: float, h: float, fm: Material
 			if h > oh + 0.1: B.box(wm, a + dir * (cuts[k] + cuts[k + 1]) * 0.5 + Vector3(0, (oh + h) * 0.5, 0), (Vector3(abs(dir.x) * (cuts[k + 1] - cuts[k]) + abs(dir.z) * 0.3, h - oh, abs(dir.z) * (cuts[k + 1] - cuts[k]) + abs(dir.x) * 0.3)))
 
 func _light(p: Vector3, c: Color, e: float, r: float, shadow = false) -> OmniLight3D:
-	e *= 1.7; r *= 1.25
+	e *= 1.9; r *= 1.2
 	var l = OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = r; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = 1.5
 	root.add_child(l); room_lights.append([l, e, c]); return l
 
@@ -168,16 +193,16 @@ func _build() -> void:
 	var f_marble = Kit.pbr("Marble012", Color(0.9, 0.88, 0.85), 0.25, 0.3, true, {"clearcoat": 0.8}); var f_kit = Kit.pbr("Tiles141", Color(0.75, 0.78, 0.78), 0.6); var f_conc = Kit.pbr("Concrete049", Color(0.5, 0.5, 0.5), 0.3)
 	var f_wood = Kit.pbr("WoodFloor051", Color(0.6, 0.45, 0.35), 0.4); var f_off = Kit.pbr("Carpet012", Color(0.35, 0.33, 0.3), 0.5)
 	# --- rooms (z = north)
-	_room(B, -10, -30, 10, -14, 7.0, f_marble, w_lob, c_tile, {"s": [[-3, 3]], "w": [[-21, -19]], "n": [[-6, 6]]}, 4.0)
-	_room(B, -22, -14, 22, 22, 14.0, checker, w_atr, c_dark, {"s": [[-6, 6]], "w": [[2, 8]], "e": [[0, 6]], "n": [[-10, 10]]}, 5.0)
+	_room(B, -10, -30, 10, -14, 7.0, f_marble, w_lob, c_tile, {"s": [[-3, 3]], "w": [[-21, -19]], "n": [[-6, 6]]}, 4.0, Color(1, 0.3, 0.75))
+	_room(B, -22, -14, 22, 22, 14.0, checker, w_atr, c_dark, {"s": [[-6, 6]], "w": [[2, 8]], "e": [[0, 6]], "n": [[-10, 10]]}, 5.0, Color(0.2, 0.75, 1.0))
 	_room(B, -16, 22, 16, 40, 10.0, f_wood, w_atr, c_dark, {"s": [[-10, 10]], "e": [[34, 38]]}, 5.0)
-	_room(B, -40, -8, -22, 22, 6.0, carpet, w_arc, c_dark, {"e": [[2, 8]], "s": [[-31.5, -28.5]]}, 3.2)
-	_room(B, 22, -8, 40, 14, 6.0, checker, w_din, c_tile, {"w": [[0, 6]], "n": [[28, 32]]}, 3.2)
+	_room(B, -40, -8, -22, 22, 6.0, carpet, w_arc, c_dark, {"e": [[2, 8]], "s": [[-31.5, -28.5]]}, 3.2, Color(0.7, 0.2, 1.0))
+	_room(B, 22, -8, 40, 14, 6.0, checker, w_din, c_tile, {"w": [[0, 6]], "n": [[28, 32]]}, 3.2, Color(1, 0.5, 0.1))
 	_room(B, 22, 14, 40, 30, 5.0, f_kit, w_kit, c_tile, {"s": [[28, 32]], "n": [[34, 38]]}, 3.0)
 	_room(B, 16, 30, 40, 48, 6.0, f_conc, w_par, c_dark, {"w": [[34, 38]], "s": [[34, 38]]}, 3.0)
 	_room(B, -33, -14, -27, -8, 3.5, f_off, w_off, c_tile, {"n": [[-31.5, -28.5]], "s": [[-31.5, -28.5]]}, 3.0)
 	_room(B, -36, -26, -24, -14, 3.5, f_off, w_off, c_tile, {"n": [[-31.5, -28.5]], "e": [[-21, -19]]}, 3.0)
-	_room(B, -24, -22, -10, -18, 3.5, f_marble, w_lob, c_tile, {"w": [[-21, -19]], "e": [[-21, -19]]}, 3.0)
+	_room(B, -24, -22, -10, -18, 3.5, f_marble, w_lob, c_tile, {"w": [[-21, -19]], "e": [[-21, -19]]}, 3.0, Color(1, 0.2, 0.6))
 	# --- lobby: exit doors, ticket booth, posters
 	exit_door = MeshInstance3D.new(); var edm = BoxMesh.new(); edm.size = Vector3(6, 4, 0.2); exit_door.mesh = edm; exit_door.material_override = _flat(Color(0.35, 0.38, 0.42, 1), 0.2, 0.8); exit_door.position = Vector3(0, 2, -29.8); root.add_child(exit_door)
 	var exit_col = StaticBody3D.new(); var ecs = CollisionShape3D.new(); var ebs = BoxShape3D.new(); ebs.size = Vector3(6, 4, 0.3); ecs.shape = ebs; exit_col.add_child(ecs); exit_door.add_child(exit_col)
@@ -186,7 +211,7 @@ func _build() -> void:
 	_label("TICKETS", Vector3(6, 2.4, -20.9), PI, Color(2.0, 1.6, 0.4), 72, 0.01)
 	for i in 4: B.box(_flat(Color(0.4, 0.4, 0.42), 0.25, 0.9), Vector3(-6 + i * 1.6, 0.5, -24), Vector3(0.12, 1.0, 1.2))
 	_label("WELCOME TO GLENN'S\nMEGA PIZZAPLEX", Vector3(-9.8, 4.5, -22), PI / 2, Color(1.8, 0.6, 1.6), 110, 0.012)
-	_light(Vector3(0, 6, -22), Color(1, 0.85, 0.7), 3.0, 18.0, true); _light(Vector3(0, 6, -16), Color(1, 0.4, 0.8), 1.5, 12.0)
+	_light(Vector3(0, 6, -22), Color(1, 0.72, 0.45), 2.2, 16.0, true); _light(Vector3(-6, 5, -16), Color(1, 0.15, 0.6), 1.6, 12.0); _light(Vector3(6, 5, -27), Color(0.1, 0.6, 1.0), 1.4, 12.0)
 	# --- atrium: neon rings, pillars, statue of Glenn, fountain, balcony ledge
 	for k in 3:
 		var ring = MeshInstance3D.new(); var tm = TorusMesh.new(); tm.inner_radius = 8.0 + k * 3.5; tm.outer_radius = 8.25 + k * 3.5; tm.rings = 64; ring.mesh = tm
@@ -234,7 +259,8 @@ func _build() -> void:
 	_label("PRIZE CORNER", Vector3(-36, 3.2, 20.5), PI, Color(1.8, 1.6, 0.4), 90, 0.012)
 	for i in 10: B.box(_flat(cols[i % 4], 0.8), Vector3(-39 + i * 0.7, 1.45, 19.5), Vector3(0.4, 0.5, 0.4), false)
 	_label("ARCADE", Vector3(-21.7, 4.4, 5), PI / 2, Color(0.4, 1.8, 1.0), 120, 0.009)
-	for p in [Vector3(-31, 5.4, 0), Vector3(-31, 5.4, 14)]: _light(p, Color(0.6, 0.3, 1.0), 1.8, 14.0)
+	for p in [Vector3(-31, 5.4, 0), Vector3(-31, 5.4, 14)]: _light(p, Color(0.45, 0.15, 1.0), 1.8, 14.0)
+	_light(Vector3(-36, 2.5, 8), Color(0.0, 0.9, 1.0), 1.2, 10.0); _light(Vector3(-26, 2.5, 16), Color(1.0, 0.1, 0.6), 1.2, 10.0)
 	# --- dining
 	for i in 3:
 		for j in 3:
@@ -246,12 +272,13 @@ func _build() -> void:
 			var bal = MeshInstance3D.new(); var sm = SphereMesh.new(); sm.radius = 0.3; sm.height = 0.7; bal.mesh = sm; bal.material_override = Kit.flat(cols[(i * 3 + j) % 4], 0.2); bal.position = bp; root.add_child(bal)
 			B.cyl(_flat(Color(0.9, 0.9, 0.9)), p + Vector3(0.8, 0.82, 0), bp, 0.005, 3)
 	_label("PARTY ROOM", Vector3(21.7, 4.2, 3), -PI / 2, Color(1.8, 0.9, 0.3), 110, 0.009)
-	for p in [Vector3(31, 5.4, -2), Vector3(31, 5.4, 9)]: _light(p, Color(1, 0.75, 0.5), 1.6, 14.0)
+	for p in [Vector3(31, 5.4, -2), Vector3(31, 5.4, 9)]: _light(p, Color(1, 0.55, 0.25), 1.6, 14.0)
+	_light(Vector3(38, 3, 2), Color(1, 0.2, 0.5), 1.0, 10.0)
 	# --- kitchen
 	for z in [17.5, 26.5]:
 		B.box(_flat(Color(0.7, 0.72, 0.74), 0.25, 0.9), Vector3(31, 0.47, z), Vector3(12, 0.94, 1.2))
 	for i in 3: B.box(_flat(Color(0.15, 0.15, 0.16), 0.4, 0.7), Vector3(25 + i * 2.4, 0.8, 29.2), Vector3(2.0, 1.6, 1.2)); B.box(_neon(Color(1, 0.4, 0.1), 2.0), Vector3(25 + i * 2.4, 0.8, 28.58), Vector3(1.2, 0.4, 0.02), false)
-	for p in [Vector3(28, 4.8, 22), Vector3(35, 4.8, 22)]: B.prop("mounted_fluorescent_lights", p, 0.0, 1.0); _light(p - Vector3(0, 0.4, 0), Color(0.9, 1, 0.95), 1.6, 10.0)
+	for p in [Vector3(28, 4.8, 22), Vector3(35, 4.8, 22)]: B.prop("mounted_fluorescent_lights", p, 0.0, 1.0); _light(p - Vector3(0, 0.4, 0), Color(0.75, 1, 0.85), 1.5, 10.0)
 	B.prop("WetFloorSign_01", Vector3(31, 0, 21), 0.6, 1.0)
 	# --- parts & service: shelves of spare heads, slumped decommissioned bots
 	for i in 4:
@@ -263,7 +290,7 @@ func _build() -> void:
 		d.J.hips.position.y = 0.45; d.J.thL.rotation.x = -1.4; d.J.thR.rotation.x = -1.4; d.J.knL.rotation.x = 1.4; d.J.knR.rotation.x = 1.4; d.J.head.rotation = Vector3(0.6, 0.3, 0.4); d.J.shL.rotation.x = 0.1; d.set_eyes(0.0)
 	for p in [Vector3(22, 0, 34), Vector3(34, 0, 44)]: B.prop("wooden_crate_01", p, randf() * TAU, 1.2, Vector3(1.0, 1.0, 1.0))
 	B.prop("Barrel_01", Vector3(37, 0, 46), 0.0, 1.0, Vector3(0.7, 1.0, 0.7))
-	for p in [Vector3(22, 5.6, 39), Vector3(34, 5.6, 39)]: B.prop("caged_hanging_light", p, 0.0, 1.0); _light(p - Vector3(0, 0.6, 0), Color(1, 0.85, 0.55), 1.4, 12.0, true)
+	for p in [Vector3(22, 5.6, 39), Vector3(34, 5.6, 39)]: B.prop("caged_hanging_light", p, 0.0, 1.0); _light(p - Vector3(0, 0.6, 0), Color(1, 0.6, 0.2), 1.4, 12.0, true)
 	_label("PARTS & SERVICE\nSTAFF ONLY", Vector3(15.7, 3.6, 36), -PI / 2, Color(1.8, 0.3, 0.2), 64, 0.007)
 	# --- security office
 	B.box(_flat(Color(0.25, 0.25, 0.27), 0.5, 0.4), Vector3(-30, 0.45, -24.2), Vector3(4.0, 0.9, 1.2))
@@ -304,13 +331,13 @@ func _build() -> void:
 		["CAM 05  KITCHEN", Vector3(38, 4.0, 15), "kitchen"], ["CAM 06  PARTS & SERVICE", Vector3(38, 4.6, 46), "parts"], ["CAM 07  NORTH CORRIDOR", Vector3(-28, 3.0, -8.6), "corr"], ["CAM 08  WEST HALL", Vector3(-11, 3.0, -18.6), "hall"]]
 	# --- environment: crazy neon + volumetrics
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color(0, 0, 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.55, 0.45, 0.7); env.ambient_light_energy = 0.28; env.ambient_light_sky_contribution = 0.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.35, 0.4, 0.6); env.ambient_light_energy = 0.12; env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.1
 	env.glow_enabled = true; env.glow_intensity = 0.8; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.set_glow_level(2, 1.0); env.set_glow_level(4, 0.8); env.set_glow_level(6, 0.5)
 	env.ssao_enabled = true; env.ssao_intensity = 2.5; env.ssil_enabled = true; env.ssr_enabled = true; env.ssr_max_steps = 64
-	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.011; env.volumetric_fog_albedo = Color(0.8, 0.75, 0.9); env.volumetric_fog_emission = Color(0.02, 0.0, 0.03); env.volumetric_fog_length = 48.0; env.volumetric_fog_anisotropy = 0.4
-	env.adjustment_enabled = true; env.adjustment_contrast = 1.12; env.adjustment_saturation = 1.18
+	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.006; env.volumetric_fog_albedo = Color(0.9, 0.9, 0.95); env.volumetric_fog_emission = Color(0.0, 0.0, 0.0); env.volumetric_fog_length = 48.0; env.volumetric_fog_anisotropy = 0.4
+	env.adjustment_enabled = true; env.adjustment_contrast = 1.22; env.adjustment_saturation = 1.4
 	amb = _player("pz_amb", true, -8.0); heart = _player("heart", true, -80.0); mbox = _player("musicbox", true, -16.0); music = _player("radio_phonk", true, -6.0)
 	flash = SpotLight3D.new(); flash.spot_angle = 26.0; flash.spot_range = 26.0; flash.light_energy = 0.0; flash.shadow_enabled = true; flash.light_color = Color(1, 0.95, 0.85); flash.spot_attenuation = 0.8; flash.light_volumetric_fog_energy = 2.0; add_child(flash)
 	_build_ui()
@@ -347,6 +374,7 @@ func _build_ui() -> void:
 	lbl_cam = g.hud._label("", 28, Color(1, 1, 1)); lbl_cam.position = Vector2(40, 30); ui.add_child(lbl_cam)
 	lbl_prompt = g.hud._label("", 22, Color(1, 1, 1)); lbl_prompt.anchor_left = 0.5; lbl_prompt.anchor_right = 0.5; lbl_prompt.offset_left = -400; lbl_prompt.offset_right = 400; lbl_prompt.anchor_top = 0.5; lbl_prompt.anchor_bottom = 0.5; lbl_prompt.offset_top = 60; lbl_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ui.add_child(lbl_prompt)
 	lbl_help = g.hud._label("", 16, Color(1, 1, 1, 0.75)); lbl_help.anchor_left = 0.5; lbl_help.anchor_right = 0.5; lbl_help.offset_left = -560; lbl_help.offset_right = 560; lbl_help.anchor_top = 1; lbl_help.anchor_bottom = 1; lbl_help.offset_top = -38; lbl_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ui.add_child(lbl_help)
+	lbl_obj = g.hud._label("", 18, Color(1, 0.9, 0.4)); lbl_obj.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lbl_obj.size = Vector2(160, 30); ui.add_child(lbl_obj)
 	boss_lbl = g.hud._label("LAITH-BOT  ·  PHONK OVERLORD", 26, Color(1, 0.3, 0.4)); boss_lbl.anchor_left = 0.5; boss_lbl.anchor_right = 0.5; boss_lbl.offset_left = -400; boss_lbl.offset_right = 400; boss_lbl.offset_top = 30; boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ui.add_child(boss_lbl)
 	boss_bar = ProgressBar.new(); boss_bar.anchor_left = 0.5; boss_bar.anchor_right = 0.5; boss_bar.offset_left = -400; boss_bar.offset_right = 400; boss_bar.offset_top = 70; boss_bar.offset_bottom = 92; boss_bar.max_value = BOSS_MAX; boss_bar.show_percentage = false
 	var fg = StyleBoxFlat.new(); fg.bg_color = Color(0.9, 0.1, 0.25); var bg = StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.6)
@@ -387,7 +415,7 @@ func _menu() -> void:
 	lbl_help.text = "WASD move · Shift sprint · C crouch · F flashlight · E interact / hide · Mouse look"
 
 func _start_night(n: int) -> void:
-	night = n; t = 0.0; exit_open = false; fuses_held = 0; battery = 100.0; stamina = 100.0; hidden_in = null; hold_t = 0.0; shadow_t = 35.0
+	night = n; t = 0.0; exit_open = false; breath = 100.0; exposed_t = 0.0; fuses_held = 0; battery = 100.0; stamina = 100.0; hidden_in = null; hold_t = 0.0; shadow_t = 35.0
 	mbox.stop(); music.stop(); amb.play(); amb.volume_db = -8.0; tablet.visible = false; cam_up = false; slats.visible = false; lbl_cam.text = ""
 	for tk in tasks:
 		if is_instance_valid(tk.node): tk.node.queue_free()
@@ -396,7 +424,7 @@ func _start_night(n: int) -> void:
 	_set_blackout(n == 4)
 	_clear_bots()
 	var spec = NIGHTS[n]
-	if spec.tasks == "office": _start_office(); return
+	if spec.tasks == "office": _start_office(); _phone(3); return
 	if spec.tasks == "boss": _start_boss(); return
 	match spec.tasks:
 		"breakers3": for p in [Vector3(-39.6, 1.4, 18), Vector3(39.6, 1.4, 25), Vector3(24, 1.4, 47.6)]: _add_task("breaker", p)
@@ -417,6 +445,7 @@ func _start_night(n: int) -> void:
 	mode = "roam"; boss_bar.visible = false; boss_lbl.visible = false; tablet.visible = false; slats.visible = false
 	g.hud.visible = true; g.hud.center(spec.name, spec.sub, Color(1, 0.4, 0.9), 5.0, true)
 	g.au.sfx("chime", null, -6.0, 0.7)
+	_phone(n)
 
 func _set_blackout(on: bool) -> void:
 	for L in room_lights:
@@ -426,7 +455,7 @@ func _set_blackout(on: bool) -> void:
 		if on and randf() < 0.25: l.light_energy = L[1] * 0.35; l.light_color = Color(1, 0.1, 0.08)
 		elif not on: l.light_color = L[2]
 	for nm in neon: nm[0].emission_energy_multiplier = nm[1] * (0.08 if on else 1.0)
-	env.ambient_light_energy = 0.05 if on else 0.28
+	env.ambient_light_energy = 0.03 if on else 0.12
 
 func _add_task(kind: String, p: Vector3) -> void:
 	var n = Node3D.new(); n.position = p; root.add_child(n)
@@ -567,6 +596,7 @@ func tick(dt: float) -> void:
 		"jumpscare": _jumpscare(dt)
 		"boss": _boss(dt)
 	vign.material.set_shader_parameter("t", t)
+	if lbl_obj and mode != "roam": lbl_obj.visible = false
 
 func _power_back() -> bool:
 	for tk in tasks:
@@ -640,10 +670,28 @@ func _roam(dt: float) -> void:
 	if mode == "roam":
 		for l in lockers:
 			if Vector2(pp.x - l.pos.x, pp.z - l.pos.z).length() < 1.3: near = "[E] hide in locker"
-	else: near = "[E] leave the locker   ·   hold your breath: don't move"
+	else:
+		hold_breath = Input.is_action_pressed("jump") and breath > 0.0
+		breath = clampf(breath + dt * (-22.0 if hold_breath else 18.0), 0.0, 100.0)
+		var close = 1e9
+		for b in bots:
+			if b.has("dummy") or not b.n.visible: continue
+			close = min(close, b.n.position.distance_to(hidden_in.pos))
+		near = "[E] leave the locker"
+		if close < 6.0: near = "HOLD [SPACE] — hold your breath!  " + "▮".repeat(int(breath / 10.0))
+		if close < 3.2 and not hold_breath:
+			exposed_t += dt
+			if exposed_t > 1.4:
+				for b in bots:
+					if not b.has("dummy") and b.n.position.distance_to(hidden_in.pos) < 3.5: b.saw_hide = true
+				g.au.sfx("breath", null, 2.0, 1.3)
+		else: exposed_t = max(0.0, exposed_t - dt)
+		if breath <= 0.0 and close < 5.0: g.au.sfx("breath", null, 4.0, 1.5); breath = 30.0; exposed_t = 2.0
 	if exit_open and pp.z < -28.6 and abs(pp.x) < 3.0: _night_done(); return
 	lbl_prompt.text = near
 	_task_text()
+	_objective_marker(pp)
+	_events(dt)
 	# --- animatronics
 	for d in decor: d.tick(dt, g.cam.global_position if d.global_position.distance_to(g.cam.global_position) < 22.0 else null)
 	var danger = 0.0
@@ -658,6 +706,46 @@ func _roam(dt: float) -> void:
 	lbl_power.text = "FLASHLIGHT  %s %d%%\nSTAMINA     %s" % ["▮".repeat(int(battery / 10.0)), int(battery), "▮".repeat(int(stamina / 10.0))]
 	lbl_time.text = "%s\n%s" % [NIGHTS[night].name.split(" · ")[0], NIGHTS[night].name.split(" · ")[1]]
 	lbl_help.text = "WASD · Shift sprint · C crouch · F flashlight · E interact / hide · Esc menu"
+
+func _objective_marker(pp: Vector3) -> void:
+	var best = null; var bd = 1e9
+	for tk in tasks:
+		if tk.done: continue
+		if tk.kind == "generator" and fuses_held == 0 and _fuses_left() > 0: continue
+		var d = tk.pos.distance_to(pp)
+		if d < bd: bd = d; best = tk.pos
+	if exit_open: best = Vector3(0, 1.5, -29); bd = best.distance_to(pp)
+	if best == null or mode != "roam": lbl_obj.visible = false; return
+	var wp = PZ + best + Vector3(0, 0.6, 0)
+	var cam: Camera3D = g.cam
+	var vs = get_viewport().get_visible_rect().size
+	var sp: Vector2
+	if cam.is_position_behind(wp):
+		var lp = cam.global_transform.affine_inverse() * wp
+		sp = Vector2(vs.x * 0.5 + signf(lp.x) * vs.x * 0.45, vs.y * 0.5)
+	else: sp = cam.unproject_position(wp)
+	sp = sp.clamp(Vector2(60, 90), vs - Vector2(60, 90))
+	lbl_obj.visible = true; lbl_obj.position = sp - Vector2(80, 15); lbl_obj.text = "◆ %dm" % int(bd)
+
+func _fuses_left() -> int:
+	var n = 0
+	for tk in tasks:
+		if tk.kind == "fuse" and not tk.done: n += 1
+	return n
+
+func _events(dt: float) -> void:
+	event_t -= dt
+	if event_t > 0.0: return
+	event_t = randf_range(14.0, 32.0)
+	var r = randf()
+	if r < 0.35:   # a light dies for a moment
+		var L = room_lights[randi() % room_lights.size()]; var l: Light3D = L[0]
+		if l == office_light: return
+		var e0 = l.light_energy; l.light_energy = 0.0; g.au.sfx("static", l.global_position, -10.0, 0.6)
+		get_tree().create_timer(randf_range(0.8, 2.5)).timeout.connect(func(): if is_instance_valid(l) and mode in ["roam", "hide"]: l.light_energy = e0)
+	elif r < 0.6: g.au.sfx("laugh", PZ + NODES.values()[randi() % NODES.size()] + Vector3(0, 2, 0), -6.0, randf_range(0.6, 0.8))
+	elif r < 0.8: g.au.sfx("servo", PZ + NODES.values()[randi() % NODES.size()] + Vector3(0, 2, 0), -4.0, 0.7)
+	else: g.au.sfx("astep", g.cam.global_position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)), -8.0, 0.8)
 
 func _task_text() -> void:
 	var lines = []
@@ -797,12 +885,13 @@ func _jumpscare(dt: float) -> void:
 	var b = scare_bot; var cam: Camera3D = g.cam
 	var f = -cam.global_transform.basis.z; f.y = 0; f = f.normalized()
 	var p = cam.global_position + f * lerpf(2.2, 1.05, clampf(scare_t * 5.0, 0.0, 1.0))
-	b.n.global_position = Vector3(p.x, cam.global_position.y - 2.02 * b.n.scale.y, p.z)
+	b.n.global_position = Vector3(p.x, cam.global_position.y - b.n.head_h * b.n.scale.y, p.z)
 	b.n.yaw = atan2(-f.x, -f.z); b.n.jumpscare_pose(1.0); b.n.tick(dt, cam.global_position)
 	cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.025 * max(0.0, 1.3 - scare_t)
 	g.hud.flash(Color(1, 1, 1), 0.25 if scare_t < 0.08 else 0.0)
+	tablet.visible = scare_t > 1.0 or fmod(scare_t, 0.18) < 0.03
 	if scare_t > 1.3 and scare_t < 1.36:
-		b.n.visible = false
+		b.n.visible = false; tablet.visible = true
 		g.hud.visible = true; g.hud.center("GAME OVER", "%s got you.   R = retry night · Esc = menu" % b.kind.to_upper(), Color(1, 0.2, 0.3), 60.0, true)
 
 func _night_done() -> void:

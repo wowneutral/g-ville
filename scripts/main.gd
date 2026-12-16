@@ -152,10 +152,10 @@ func _test(kind: String) -> void:
 		var A = preload("res://scripts/pz/animatronic.gd")
 		var base = Vector3(0, -1600, 300)
 		var fl = MeshInstance3D.new(); var pm = PlaneMesh.new(); pm.size = Vector2(30, 30); fl.mesh = pm; var fm = StandardMaterial3D.new(); fm.albedo_color = Color(0.1, 0.1, 0.12); fm.roughness = 0.2; fl.material_override = fm; fl.position = base; add_child(fl)
-		var envx = Environment.new(); envx.background_mode = Environment.BG_COLOR; envx.background_color = Color(0.02, 0.01, 0.03); envx.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; envx.ambient_light_color = Color(0.5, 0.4, 0.6); envx.ambient_light_energy = 0.25; envx.tonemap_mode = Environment.TONE_MAPPER_AGX; envx.glow_enabled = true; envx.ssao_enabled = true; envx.ssr_enabled = true
+		var envx = Environment.new(); envx.background_mode = Environment.BG_COLOR; envx.background_color = Color(0.02, 0.01, 0.03); envx.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; envx.ambient_light_color = Color(0.5, 0.4, 0.6); envx.ambient_light_energy = 0.06; envx.tonemap_mode = Environment.TONE_MAPPER_AGX; envx.glow_enabled = true; envx.ssao_enabled = true; envx.ssr_enabled = true; envx.volumetric_fog_enabled = true; envx.volumetric_fog_density = 0.03; envx.adjustment_enabled = true; envx.adjustment_contrast = 1.2
 		game.cam.environment = envx; envc.enter_interior(); game.set_process(false); hud.visible = false
-		var key = SpotLight3D.new(); key.position = base + Vector3(2, 6, 6); key.look_at_from_position(key.position, base + Vector3(0, 1, 0)); key.spot_angle = 40; key.light_energy = 14; key.spot_range = 20; key.shadow_enabled = true; key.light_color = Color(1, 0.9, 0.8); add_child(key)
-		var rim = OmniLight3D.new(); rim.position = base + Vector3(-3, 3, -3); rim.light_color = Color(0.7, 0.3, 1); rim.light_energy = 3; rim.omni_range = 10; add_child(rim)
+		var key = SpotLight3D.new(); key.position = base + Vector3(0.4, 1.5, 6.5); key.look_at_from_position(key.position, base + Vector3(0, 1.4, 0)); key.spot_angle = 22; key.light_energy = 22; key.light_volumetric_fog_energy = 2.0; key.spot_range = 20; key.shadow_enabled = true; key.light_color = Color(1, 0.9, 0.8); add_child(key)
+		var rim = OmniLight3D.new(); rim.position = base + Vector3(-3, 3, -3); rim.light_color = Color(0.8, 0.1, 0.2); rim.light_energy = 2; rim.omni_range = 10; add_child(rim)
 		var bots = []
 		var kinds = ["glenn", "laith", "gator", "shadow"]
 		for i in 4:
@@ -165,6 +165,25 @@ func _test(kind: String) -> void:
 			for b in bots: b.tick(0.033, game.cam.global_position)
 			await get_tree().process_frame
 		await _shot("anims")
+		for b in bots: b.visible = false
+		bots[0].visible = true; bots[0].position = base + Vector3(0, 0, 3.6); bots[0].yaw = 0.0
+		key.position = base + Vector3(0.3, 2.0, 6.4); key.look_at_from_position(key.position, base + Vector3(0, 2.2, 3.6))
+		game.cam.global_position = base + Vector3(0.15, 1.85, 5.0); game.cam.look_at(base + Vector3(0, 1.8, 3.6)); game.cam.fov = 50
+		key.position = base + Vector3(0.5, 2.0, 5.6); key.look_at_from_position(key.position, base + Vector3(0, 2.2, 3.6)); key.light_energy = 10
+		for i in nf: bots[0].tick(0.033, game.cam.global_position); await get_tree().process_frame
+		await _shot("anim_face")
+		bots[0].visible = false; bots[1].visible = true; bots[1].position = base + Vector3(0, 0, 3.6); bots[1].yaw = 0.0
+		for i in nf: bots[1].tick(0.033, game.cam.global_position); await get_tree().process_frame
+		await _shot("anim_face2")
+		bots[1].visible = false; bots[2].visible = true; bots[2].position = base + Vector3(0, 0, 3.6); bots[2].yaw = 0.0
+		for i in nf: bots[2].tick(0.033, game.cam.global_position); await get_tree().process_frame
+		await _shot("anim_face3")
+		bots[2].visible = false; bots[3].visible = true; bots[3].position = base + Vector3(0, 0, 3.6); bots[3].yaw = 0.0
+		game.cam.global_position = base + Vector3(0.15, 2.0, 5.0); game.cam.look_at(base + Vector3(0, 1.95, 3.6))
+		for i in nf: bots[3].tick(0.033, game.cam.global_position); await get_tree().process_frame
+		await _shot("anim_face4")
+		game.cam.global_position = base + Vector3(0, 1.7, 6.2); game.cam.look_at(base + Vector3(0, 1.3, 0)); game.cam.fov = 55
+		bots[3].visible = false; bots[0].visible = true
 		bots[0].position = base + Vector3(0, 0, 4.2); bots[0].yaw = 0.0
 		for b in bots.slice(1): b.visible = false
 		for i in nf:
