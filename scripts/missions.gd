@@ -89,6 +89,40 @@ func setup(game) -> void:
 	]
 	RACES = []
 	for r in W.D.races: RACES.append(r)
+	if W.OSM:
+		var sp = func(n: String): return W.sidewalk(Vector3(float(W.spot[n][0]), 0, float(W.spot[n][1])))
+		JOBS = [{"kind": "pizza", "p": sp.call("midtown"), "label": "$", "col": Color(1, 0.55, 0.15), "name": "PIZZA RUN"},
+			{"kind": "ride", "p": sp.call("uf"), "label": "U", "col": Color(0.3, 1, 0.5), "name": "GATOR RIDES"},
+			{"kind": "pizza", "p": sp.call("butler"), "label": "$", "col": Color(1, 0.55, 0.15), "name": "PIZZA RUN"}]
+		var tour = []
+		for k in ["tower", "swamp", "lakeAlice", "hospital", "depot", "plaza", "duck"]:
+			var c = W.curb(Vector3(float(W.spot[k][0]), 0, float(W.spot[k][1])))[0]; tour.append([c.x, c.z])
+		RACES.append({"id": "r3", "name": "Grand Tour of Gainesville", "at": [tour[0][0], tour[0][1]], "pts": tour.slice(1), "pay": 2500})
+
+var JOBS = []
+const PIZZA_LINES = ["Large pepperoni, extra hot. Don't let it get cold.", "Customer tips if it's under the timer. No pressure.", "Double cheese for a frat house. They're starving."]
+const RIDE_LINES = ["Bro can you go faster, I'm late for my exam.", "Is this a Ferrari? Why does a rideshare have a Ferrari?", "Five stars if you don't get us arrested."]
+
+func _rand_dest(from: Vector3, dmin: float, dmax: float) -> Vector3:
+	for i in 80:
+		var n = W.nodes[randi() % W.nodes.size()]; var p = Vector3(float(n.x), 0, float(n.z))
+		var d = p.distance_to(from)
+		if d > dmin and d < dmax: return W.sidewalk(p)
+	return W.sidewalk(from + Vector3(dmin, 0, 0))
+
+func start_job(j) -> void:
+	var a = _rand_dest(j.p, 450.0, 1300.0)
+	var pts = [[a.x, a.z]]; var dist = a.distance_to(j.p); var text = "Deliver the pizza to %s before it gets cold!" % (W.road_name_at(a) if W.road_name_at(a) != "" else "the customer")
+	if j.kind == "ride":
+		var b = _rand_dest(a, 600.0, 1600.0); pts = [[a.x, a.z], [b.x, b.z]]; dist += a.distance_to(b)
+		text = "Pick up your rider, then drop them off at %s. Hurry!" % (W.road_name_at(b) if W.road_name_at(b) != "" else "their stop")
+	var m = {"id": "job", "name": j.name, "race_only": true, "job": true, "pay": int(120 + dist * 0.45), "desc": text, "steps": []}
+	if g.P.car == null:
+		mcar = g.ai.parked("hatch" if j.kind == "pizza" else "sedan", g.ppos() + Vector3(3, 0, 0), 0.0, Color(1, 0.5, 0.1) if j.kind == "pizza" else Color(0.1, 0.1, 0.12))
+		m.steps.append({"car": "mcar", "text": "Get in the %s." % ("delivery car" if j.kind == "pizza" else "car")})
+	m.steps.append({"say": [["Glenn" if g.P.who == "glenn" else "Laith", (PIZZA_LINES if j.kind == "pizza" else RIDE_LINES)[randi() % 3]]]})
+	m.steps.append({"race": pts, "time": dist / 11.0 + 30.0, "text": text})
+	start(m)
 
 func CH_place(who: String, at, yaw: float, visible: bool) -> void:
 	var c = g.CH[who]; c.pos = Vector3(float(at[0]), 0.16, float(at[1])); c.yaw = yaw
@@ -121,6 +155,8 @@ func refresh_markers() -> void:
 		markers.append({"n": _marker(Vector3(float(next.at[0]), 0, float(next.at[1])), "G" if next.who == "glenn" else "L", Color(1, 0.8, 0.2)), "m": next, "kind": "mission", "p": Vector3(float(next.at[0]), 0, float(next.at[1]))})
 	for r in RACES:
 		markers.append({"n": _marker(Vector3(float(r.at[0]), 0, float(r.at[1])), "R", Color(0.75, 0.4, 1.0)), "m": r, "kind": "race", "p": Vector3(float(r.at[0]), 0, float(r.at[1]))})
+	for j in JOBS:
+		markers.append({"n": _marker(j.p, j.label, j.col), "m": j, "kind": "job", "p": j.p})
 
 func next_mission():
 	for m in MISSIONS:
@@ -136,6 +172,7 @@ func start(m) -> void:
 
 func start_race(r) -> void:
 	var m = {"id": r.id, "name": r.name, "race_only": true, "pay": int(r.pay), "steps": [{"race": r.pts, "time": 0.0, "rivals": true, "text": "Win the race! Beat the 3 rival drivers."}]}
+	if r.id == "r3": m.steps = [{"race": r.pts, "time": 260.0, "text": "Hit every Gainesville landmark: Century Tower, the Swamp, Lake Alice, Shands, Depot Park, Bo Diddley Plaza, the Duckpond."}]
 	if g.P.car == null:
 		mcar = g.ai.parked("sports", g.ppos() + Vector3(3, 0, 0), 0.0, Color(0.9, 0.9, 0.95))
 		m.steps.insert(0, {"car": "mcar", "text": "Get in the race car."})
@@ -224,6 +261,9 @@ func tick(dt: float) -> void:
 				elif m.kind == "race":
 					if g.wanted > 0: g.hud.help("Lose the cops first.", 1.0)
 					else: start_race(m.m); return
+				elif m.kind == "job":
+					if g.wanted > 0: g.hud.help("Lose the cops first.", 1.0)
+					else: start_job(m.m); return
 		return
 	var s: Dictionary = active.steps[step]
 	if mcar and is_instance_valid(mcar) and mcar.wrecked and not s.has("say"): fail("The car was destroyed."); return
@@ -297,7 +337,7 @@ func pass_mission() -> void:
 	elif not g.save.races.has(m.id): g.save.races.append(m.id)
 	g.write_save()
 	g.au.sfx("passed", null, 0.0)
-	g.hud.center("MISSION PASSED" if not m.get("race_only", false) else "RACE WON", "+$%d" % int(m.pay), Color(1, 0.82, 0.25), 4.0, true)
+	g.hud.center("JOB DONE" if m.get("job", false) else ("MISSION PASSED" if not m.get("race_only", false) else "RACE WON"), "+$%d" % int(m.pay), Color(1, 0.82, 0.25), 4.0, true)
 	for c in rivals:
 		if is_instance_valid(c): c.ai = null; c.driver = null
 	rivals.clear(); mcar = null; truck = null

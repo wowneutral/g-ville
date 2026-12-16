@@ -250,7 +250,9 @@ func to_map(p: Vector3) -> Vector2: return Vector2((p.x - MAP_X0) / MAP_S, (p.z 
 
 func _blips() -> Array:
 	var L = []
-	for m in g.mis.markers: L.append([m.p, Color(1, 0.8, 0.2) if m.kind == "mission" else Color(0.75, 0.45, 1.0), "G" if m.kind == "mission" and m.m.who == "glenn" else ("L" if m.kind == "mission" else "R")])
+	for m in g.mis.markers:
+		if m.kind == "job": L.append([m.p, m.m.col, m.m.label]); continue
+		L.append([m.p, Color(1, 0.8, 0.2) if m.kind == "mission" else Color(0.75, 0.45, 1.0), "G" if m.kind == "mission" and m.m.who == "glenn" else ("L" if m.kind == "mission" else "R")])
 	if g.pz: L.append([g.pz.entrance, Color(1, 0.3, 0.9), "P"])
 	var gt_ = g.mis.gps_target()
 	if gt_ != null: L.append([gt_, Color(1, 0.85, 0.2), "•"])

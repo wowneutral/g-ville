@@ -124,6 +124,14 @@ func _test(kind: String) -> void:
 		game.cam.environment = envx; envc.enter_interior(); game.set_process(false); hud.visible = false
 		game.cam.global_position = base + Vector3(0, 6, 7); game.cam.look_at(base)
 		await _frames(nf); await _shot("mat"); get_tree().quit(); return
+	elif kind == "jobs":
+		await _frames(5)
+		print("jobs ", mis.JOBS.size(), " races ", mis.RACES.size(), " markers ", mis.markers.size())
+		mis.start_job(mis.JOBS[1])
+		for i in 30: await get_tree().process_frame
+		print("job active ", mis.active != null, " step ", mis.step, " steps ", mis.active.steps.size() if mis.active else 0, " pay ", mis.active.pay if mis.active else 0)
+		print("race pts ", mis.active.steps[-1].race if mis.active else [])
+		get_tree().quit(); return
 	elif kind == "pzboss":
 		var pz = game.pz
 		game.body.global_position = pz.entrance; await _frames(2)
