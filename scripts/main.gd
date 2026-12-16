@@ -36,6 +36,7 @@ func _ready() -> void:
 	ai.setup(game); mis.setup(game); au.setup(game); hud.setup(game)
 	game.br = preload("res://scripts/backrooms.gd").new(); add_child(game.br); game.br.setup(game)
 	game.pz = preload("res://scripts/pizzaplex.gd").new(); add_child(game.pz); game.pz.setup(game)
+	game.admin = preload("res://scripts/admin.gd").new(); add_child(game.admin); game.admin.setup(game)
 	envc.apply_quality(int(game.save.quality))
 	var warm = preload("res://scripts/car.gd").new(); add_child(warm); warm.setup("sports"); warm.queue_free()   # cache the sports car mesh behind the loading screen
 	au.vol_master = float(game.save.vol); au.vol_music = float(game.save.music); au.apply_volume()
@@ -367,6 +368,27 @@ func _test(kind: String) -> void:
 		for i in nf:
 			bots[2].tick(0.05, game.cam.global_position); await get_tree().process_frame
 		await _shot("anim_walk")
+		get_tree().quit(); return
+	elif kind == "admin":
+		await _frames(4)
+		var A = game.admin
+		A.show_panel(); await _frames(6); await _shot("admin_panel")
+		A.tabs.current_tab = 5; await _frames(3); await _shot("admin_br")
+		A.close()
+		for s in ["uf", "midtown", "mall", "lakeAlice"]:
+			A._tp_spot(s); await _frames(20); print("TP ", s, " -> ", game.ppos())
+		A._tp_spot("uf"); await _frames(20)
+		A._spawn_car("sports"); await _frames(10); print("cars ", game.cars.size())
+		game.god = true; game.hurt_player(500); print("god hp ", game.P.hp)
+		A._toggle_fly(); for i in 30: Input.action_press("fwd"); await get_tree().physics_frame
+		Input.action_release("fwd"); print("fly pos ", game.body.global_position); A._toggle_fly()
+		A._br_level(7); await _frames(40); print("BR active ", game.br.active, " lvl ", game.br.level)
+		A._br_ent("hound"); await _frames(20); await _shot("admin_ent")
+		A._br_level(12); await _frames(40); print("BR lvl ", game.br.level)
+		A._pz_enter(2); await _frames(40); print("PZ mode ", game.pz.mode, " night ", game.pz.night, " br ", game.br.active)
+		await _shot("admin_pz")
+		A._tp_spot("uf"); await _frames(30); print("back ", game.pz.mode, " ", game.mode, " ", game.ppos())
+		await _shot("admin_back")
 		get_tree().quit(); return
 	elif kind == "levels":
 		var lv = OS.get_environment("LV").split(",")

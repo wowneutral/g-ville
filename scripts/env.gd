@@ -37,6 +37,7 @@ func setup(parent: Node, start_hour: float) -> void:
 	apply_quality(quality)
 
 var cam_attr: CameraAttributesPractical
+var max_scale = 1.0
 const QNAMES = ["LOW", "MEDIUM", "HIGH", "ULTRA"]
 func apply_quality(q: int) -> void:
 	# 0 low · 1 medium · 2 high · 3 ultra.  Render resolution is picked from the window's real pixel count,
@@ -45,7 +46,7 @@ func apply_quality(q: int) -> void:
 	env.sdfgi_enabled = quality >= 3
 	env.ssil_enabled = quality >= 3
 	env.ssr_enabled = quality >= 2
-	env.ssao_enabled = quality >= 1
+	env.ssao_enabled = quality >= 2
 	env.volumetric_fog_enabled = quality >= 2
 	env.glow_enabled = true
 	if cam_attr: cam_attr.dof_blur_far_enabled = quality >= 2
@@ -57,8 +58,9 @@ func apply_quality(q: int) -> void:
 	var vp = get_viewport()
 	var px = float(vp.get_visible_rect().size.x * vp.get_visible_rect().size.y)
 	var win = DisplayServer.window_get_size(); px = max(px, float(win.x * win.y))
-	var target = [0.9e6, 1.6e6, 2.4e6, 8.0e6][quality]
+	var target = [0.8e6, 1.3e6, 2.2e6, 8.0e6][quality]
 	var sc = clampf(sqrt(target / max(px, 1.0)), 0.5, 1.0)
+	max_scale = sc
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = sc
 	vp.fsr_sharpness = 0.35

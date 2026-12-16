@@ -185,6 +185,7 @@ func toggle_fps() -> void:
 	fps_lbl.visible = not fps_lbl.visible
 
 func tick(dt: float) -> void:
+	hit_t = max(0.0, hit_t - dt)
 	if stunt_lbl and stunt_t > 0.0:
 		stunt_t -= dt; stunt_lbl.modulate.a = clampf(stunt_t / 0.5, 0.0, 1.0); stunt_lbl.scale = stunt_lbl.scale.lerp(Vector2.ONE, dt * 10.0)
 	if fps_lbl and fps_lbl.visible:
@@ -321,9 +322,16 @@ func _draw_mini() -> void:
 	mini.draw_colored_polygon(tri, Color(1, 1, 1)); mini.draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0, 0, 0), 1.5)
 	mini.draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.8), false, 3.0)
 
+var hit_t = 0.0
+var hit_kill = false
+func hitmark(kill: bool) -> void: hit_t = 0.25; hit_kill = kill
+
 func _draw_cross() -> void:
-	if g.P.car != null or g.P.weapon == "fists": return
 	var c = cross.size * 0.5
+	if hit_t > 0.0:
+		var col = Color(1, 0.25, 0.2, hit_t * 4.0) if hit_kill else Color(1, 1, 1, hit_t * 4.0)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: cross.draw_line(c + d * 7.0, c + d * 15.0, col, 3.0)
+	if g.P.car != null or g.P.weapon == "fists": return
 	if g.aiming:
 		var gap = 6.0 + g.P.h.recoil * 8.0 + g.foot_speed * 1.5
 		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -406,7 +414,7 @@ func _build_title() -> void:
 	v.add_child(_button("FREE ROAM", func(): _start(true), 34))
 	v.add_child(_button("SETTINGS", func(): settings.visible = true, 34))
 	v.add_child(_button("QUIT", func(): get_tree().quit(), 34))
-	var tip = _label("WASD drive/walk · Mouse look · F enter/exit · SPACE handbrake · Q switch · E special · M map · R radio · V first-person · F3 FPS", 16, Color(1, 1, 1, 0.6)); v.add_child(sp.duplicate()); v.add_child(tip)
+	var tip = _label("WASD drive/walk · Mouse look · F enter/exit · SPACE handbrake · Q switch · E special · M map · R radio · V first-person · F3 FPS · F1 admin panel", 16, Color(1, 1, 1, 0.6)); v.add_child(sp.duplicate()); v.add_child(tip)
 	story.call_deferred("grab_focus")
 
 func _start(free: bool) -> void:

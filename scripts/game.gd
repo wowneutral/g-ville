@@ -13,7 +13,7 @@ var mis
 var cam: Camera3D
 var mode = "title"   # title, play, switch, dead, intro
 var gt = 0.0         # game seconds
-var P = {"who": "glenn", "car": null, "hp": 100.0, "armor": 0.0, "money": 500, "meter": {"glenn": 100.0, "laith": 100.0}, "weapon": "fists", "ammo": {"pistol": 60, "rifle": 0}}
+var P = {"who": "glenn", "car": null, "hp": 100.0, "armor": 0.0, "money": 500, "meter": {"glenn": 100.0, "laith": 100.0}, "weapon": "fists", "ammo": {"pistol": 90, "rifle": 120}}
 var aiming = false
 var fire_cd = 0.0
 var combo_t = 0.0
@@ -58,6 +58,9 @@ var pz
 var perf_t = 0.0
 var perf_frames = 0
 var perf_checks = 0
+var admin
+var god = false
+var inf_ammo = false
 
 const SPOTS = {"glennHome": [-150, -110], "wings": [-60, 14], "hospital": [-232, 214], "police": [211, -130], "hideout": [318, 300], "duck": [560, -80]}
 
@@ -230,13 +233,21 @@ func _process(rdt: float) -> void:
 	if br: br.tick(rdt)
 	if mode == "fnag":
 		hud.tick(rdt); au.tick(rdt); return
-	if mode == "play" and perf_checks < 6:
-		perf_t += rdt; perf_frames += 1
-		if perf_t > 5.0:
-			var fps = perf_frames / perf_t; perf_t = 0.0; perf_frames = 0; perf_checks += 1
-			if fps < 48.0 and E.quality > 0:
-				E.apply_quality(E.quality - 1); save.quality = E.quality; write_save()
-				hud.help("Lowered graphics to keep it smooth (%d fps). Change it in Settings." % int(fps), 4.0)
+	# dynamic resolution: every second, nudge the 3D render scale to hold ~60 fps (city, Backrooms, Pizzaplex)
+	perf_t += rdt; perf_frames += 1
+	if perf_t > 1.0:
+		var fps = perf_frames / perf_t; perf_t = 0.0; perf_frames = 0
+		var vp = get_viewport()
+		if fps < 50.0 and vp.scaling_3d_scale > 0.5:
+			vp.scaling_3d_scale = max(0.5, vp.scaling_3d_scale - (0.1 if fps < 35.0 else 0.05)); vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+			low_secs += 1
+		elif fps > 62.0 and vp.scaling_3d_scale < E.max_scale:
+			vp.scaling_3d_scale = min(E.max_scale, vp.scaling_3d_scale + 0.03)
+		if fps >= 50.0: low_secs = 0
+		# still struggling at minimum resolution for a few seconds: drop a graphics level
+		if low_secs >= 6 and vp.scaling_3d_scale <= 0.51 and E.quality > 0 and mode == "play":
+			E.apply_quality(E.quality - 1); save.quality = E.quality; write_save(); low_secs = 0
+			hud.help("Lowered graphics to keep it smooth (%d fps). Change it in Settings." % int(fps), 4.0)
 	if mode == "play" or mode == "dead":
 		_update_camera(rdt)
 		_crime_tick(dt)
@@ -323,8 +334,10 @@ func _foot(dt: float) -> void:
 		v.y = -1.0
 		if Input.is_action_just_pressed("jump") and h.down_t <= 0.0: v.y = 5.2
 	else: v.y -= 15.0 * dt
+	if admin and admin.fly: v = Vector3.ZERO   # admin fly moves the body itself
 	body.velocity = v; body.move_and_slide()
-	if body.global_position.y < -5 and body.global_position.y > -300: body.global_position = (W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome")) + Vector3(0, 1, 0); body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
+	if admin and admin.fly: pass
+	elif body.global_position.y < -5 and body.global_position.y > -300: body.global_position = (W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome")) + Vector3(0, 1, 0); body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 	h.global_position = body.global_position; h.speed = Vector2(body.velocity.x, body.velocity.z).length()
 	if W.in_water(body.global_position.x, body.global_position.z):
 		body.global_position += -facing * 0.5; hud.help("Glenn can't swim. Nobody in Gainesville swims in Lake Alice (alligators).", 2.0)
@@ -335,26 +348,66 @@ func _foot(dt: float) -> void:
 		hud.prompt("Press <b>F</b> to %s" % ("steal car" if near.npc and near.driver == "npc" else "get in"))
 	else: hud.prompt("")
 
+# ------------------------------------------------------------ melee: lock-on, lunge, hit-stop
+var lock_ped = null
+func _melee_target(rng: float):
+	# whoever is closest in front of you (or in front of the camera) gets the punch
+	var me = body.global_position
+	var fwd_cam = Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
+	var best = null; var bs = 1e9
+	for p in ai.peds:
+		if p.state == "dead": continue
+		var d = p.h.global_position - me; d.y = 0
+		var L = d.length()
+		if L > rng or L < 0.01: continue
+		var facing = max(d.normalized().dot(fwd_cam), d.normalized().dot(Vector3(sin(P.h.yaw), 0, cos(P.h.yaw))))
+		if facing < 0.2: continue
+		var sc = L * (1.6 - facing)
+		if sc < bs: bs = sc; best = p
+	return best
+
+func _melee(dmg: float, heavy: bool, delay: float, reach: float) -> void:
+	var h = P.h
+	var t = _melee_target(4.2)
+	var f = Vector3(sin(h.yaw), 0, cos(h.yaw))
+	if t:
+		var d = t.h.global_position - body.global_position; d.y = 0
+		f = d.normalized(); h.yaw = atan2(f.x, f.z)
+		# lunge in to striking distance
+		if d.length() > 1.0: body.velocity += f * clampf((d.length() - 0.9) * 9.0, 0.0, 14.0)
+		lock_ped = t
+	else: body.velocity += f * 1.5
+	await get_tree().create_timer(delay).timeout
+	if t and is_instance_valid(t.h) and t.state != "dead" and t.h.global_position.distance_to(body.global_position) < reach + 0.9:
+		ai.melee_hit(t, f, dmg, heavy)
+		_hitstop(0.07 if not heavy else 0.12); shake = max(shake, 0.25 if heavy else 0.12)
+		_emit("sparks", t.h.global_position + Vector3(0, 1.3, 0), 4)
+		hud.hitmark(heavy)
+	else:
+		ai.melee_at(body.global_position + f * 0.95 + Vector3(0, 1.1, 0), f, dmg, heavy)
+
+func _hitstop(tm: float) -> void:
+	if focus_t > 0.0: return
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(tm, true, false, true).timeout
+	if focus_t <= 0.0: Engine.time_scale = 1.0
+
 func punch() -> void:
 	if punch_cd > 0.0: return
 	var h = P.h
 	var k = (h.punch_kind + 1) % 3 if combo_t > 0.0 else 0
-	h.do_punch(k); punch_cd = 0.4 if k == 2 else 0.26; combo_t = 0.7
+	h.do_punch(k); punch_cd = 0.34 if k == 2 else 0.22; combo_t = 0.8
 	au.sfx("whoosh", body.global_position, -14.0, 1.6)
-	var f = Vector3(sin(h.yaw), 0, cos(h.yaw))
-	body.velocity += f * 1.5
-	await get_tree().create_timer(0.13 if k < 2 else 0.2).timeout
-	ai.melee_at(body.global_position + f * 0.95 + Vector3(0, 1.1, 0), f, 22.0 if k < 2 else 40.0, k == 2)
+	_melee(30.0 if k < 2 else 55.0, k == 2, 0.12 if k < 2 else 0.18, 1.3)
 
 func kick() -> void:
 	if punch_cd > 0.0: return
-	var h = P.h; h.do_kick(); punch_cd = 0.6
+	var h = P.h; h.do_kick(); punch_cd = 0.55
 	au.sfx("whoosh", body.global_position, -12.0, 1.2)
-	var f = Vector3(sin(h.yaw), 0, cos(h.yaw))
-	await get_tree().create_timer(0.22).timeout
-	ai.melee_at(body.global_position + f * 1.1 + Vector3(0, 0.8, 0), f, 35.0, true)
+	_melee(48.0, true, 0.2, 1.5)
 
 func equip(w: String) -> void:
+	if w != "fists" and br and br.active: hud.help("Your guns didn't make it through the floor.", 1.5); w = "fists"
 	if w != "fists" and P.ammo.get(w, 0) <= 0: hud.help("No %s ammo." % w, 1.2); return
 	P.weapon = w; P.h.set_weapon(w); au.sfx("door", body.global_position, -10.0, 2.0)
 
@@ -374,6 +427,19 @@ func shoot() -> void:
 	var from = cam.global_position
 	var spread = (0.012 if aiming else 0.05) + foot_speed * 0.006
 	var dir = (-cam.global_transform.basis.z + cam.global_transform.basis.x * randf_range(-spread, spread) + cam.global_transform.basis.y * randf_range(-spread, spread)).normalized()
+	# aim assist: snap to the person closest to the crosshair (tighter cone when aiming)
+	var cf = -cam.global_transform.basis.z; var best = null; var ba = deg_to_rad(5.0 if aiming else 11.0)
+	for p in ai.peds:
+		if p.state == "dead": continue
+		var chest = p.h.global_position + Vector3(0, 1.25 if p.state != "down" else 0.3, 0)
+		var to_p = chest - cam.global_position; var L = to_p.length()
+		if L > 70.0 or L < 1.0: continue
+		var ang = cf.angle_to(to_p / L)
+		if ang < ba: ba = ang; best = chest
+	if pz and pz.mode == "boss" and pz.boss:
+		var bc = pz.boss.global_position + Vector3(0, 3.5, 0); var tb = bc - cam.global_position
+		if cf.angle_to(tb.normalized()) < deg_to_rad(10.0): best = bc
+	if best != null: dir = (best - cam.global_position).normalized()
 	from += dir * (cam.global_position.distance_to(body.global_position) + 0.6)
 	var to = from + dir * 220.0
 	var q = PhysicsRayQueryParameters3D.create(from, to); q.exclude = [body.get_rid()]
@@ -384,8 +450,8 @@ func shoot() -> void:
 	if not bh.is_empty():
 		end = bh.pos; pz.boss_hit(bh.node, 34.0 if w == "pistol" else 26.0); _emit("sparks", end, 10)
 	elif not ph.is_empty():
-		end = ph.pos; ai.shoot_ped(ph.ped, 34.0 if w == "pistol" else 26.0, dir)
-		_emit("blood", end, 8)
+		end = ph.pos; ai.shoot_ped(ph.ped, 40.0 if w == "pistol" else 30.0, dir)
+		_emit("blood", end, 8); hud.hitmark(ph.ped.state == "dead")
 	elif not hit.is_empty():
 		_emit("sparks", end, 6)
 		var col = hit.collider
@@ -529,7 +595,7 @@ func explode(p: Vector3, src = null) -> void:
 	elif ppos().distance_to(p) < 9.0: hurt_player(80.0 - ppos().distance_to(p) * 7.0)
 
 func hurt_player(n: float) -> void:
-	if mode != "play" or n <= 0.0: return
+	if mode != "play" or n <= 0.0 or god: return
 	if P.armor > 0.0:
 		var a: float = min(P.armor, n * 0.7); P.armor -= a; n -= a
 	P.hp -= n; hud.flash(Color(1, 0, 0), clampf(n / 40.0, 0.15, 0.6))
@@ -589,10 +655,12 @@ func special() -> void:
 
 # ------------------------------------------------------------------ camera
 var _bob = 0.0
+var low_secs = 0
 var first_person = false
 func fp_active() -> bool:
 	return P.car == null and (first_person or (br != null and br.active and not br_third))
 var br_third = false
+var car_cam_dist = 7.0
 # ------------------------------------------------------------ arcade stunts: air time, drifts, near misses pay out
 var _air = 0.0
 var _drift_s = 0.0
@@ -649,18 +717,22 @@ func _update_camera(dt: float) -> void:
 	var target: Vector3; var dist: float; var height: float
 	if P.car:
 		var c = P.car
-		target = c.get_global_transform_interpolated().origin + Vector3(0, 1.3 + c.S.h * 0.35, 0)
+		var ct: Transform3D = c.get_global_transform_interpolated()
+		target = ct.origin + Vector3(0, 1.3 + c.S.h * 0.35, 0)
 		var spd: float = abs(c.speed)
-		dist = 6.2 + c.S.len * 0.35 + spd * 0.05
-		if mouse_idle > 1.0 and spd > 2.0:
-			var vel: Vector3 = c.linear_velocity; var dir = Vector3(sin(c.heading()), 0, cos(c.heading()))
-			if c.speed < -1.0: dir = -dir
-			if vel.length() > 4.0: dir = dir.lerp(Vector3(vel.x, 0, vel.z).normalized(), 0.35)
-			var want = atan2(-dir.x, -dir.z)
-			cam_yaw = lerp_angle(cam_yaw, want, clampf(dt * 3.0, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.16, dt * 1.5)
-		if Input.is_action_pressed("look_back"): cam_yaw = c.heading()
-		cam.fov = lerpf(cam.fov, 62.0 + clampf(spd - 12.0, 0.0, 40.0) * 0.45, dt * 3.0)
+		car_cam_dist = lerpf(car_cam_dist, 6.2 + c.S.len * 0.35 + clampf(spd, 0.0, 50.0) * 0.04, clampf(dt * 2.0, 0.0, 1.0))
+		dist = car_cam_dist
+		if mouse_idle > 1.0:
+			# always settle BEHIND the car (also when reversing — no flipping around)
+			var cf: Vector3 = -ct.basis.z; cf.y = 0
+			if cf.length() > 0.1:
+				cf = cf.normalized()
+				var want = atan2(-cf.x, -cf.z)
+				cam_yaw = lerp_angle(cam_yaw, want, clampf(dt * (2.2 + clampf(spd / 20.0, 0.0, 1.5)), 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.17, dt * 1.5)
+		if Input.is_action_pressed("look_back"):
+			var bf: Vector3 = -ct.basis.z; cam_yaw = atan2(bf.x, bf.z)
+		cam.fov = lerpf(cam.fov, 62.0 + clampf(spd - 12.0, 0.0, 40.0) * 0.35, dt * 2.0)
 	else:
 		target = body.get_global_transform_interpolated().origin + Vector3(0, 1.55, 0)
 		dist = 3.6 if not Input.is_action_pressed("sprint") else 4.0
@@ -679,11 +751,16 @@ func _update_camera(dt: float) -> void:
 	var hit = get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty(): want = hit.position + (target - want).normalized() * 0.35
 	want.y = max(want.y, target.y - 1.1)
-	var k = clampf(dt * (14.0 if P.car else 18.0), 0.0, 1.0)
-	cam.global_position = cam.global_position.lerp(want, k) if cam.global_position.distance_to(want) < 30.0 else want
-	var ch = 0.0
-	if P.car: var cf = -P.car.get_global_transform_interpolated().basis.z; ch = atan2(cf.x, cf.z)
-	cam.look_at(target + shoulder * 0.9 + (Vector3(sin(ch), 0, cos(ch)) * 2.0 if P.car else Vector3.ZERO))
+	if P.car:
+		# rigidly attached to the (interpolated) car — smoothing comes from yaw/dist, so no lag-wobble at speed
+		if not hit.is_empty(): car_cam_dist = min(car_cam_dist, target.distance_to(want) + 0.5)
+		cam.global_position = want
+		var lf: Vector3 = Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
+		cam.look_at(target + lf * 2.0 + Vector3(0, -0.2, 0))
+	else:
+		var k = clampf(dt * 18.0, 0.0, 1.0)
+		cam.global_position = cam.global_position.lerp(want, k) if cam.global_position.distance_to(want) < 30.0 else want
+		cam.look_at(target + shoulder * 0.9)
 	if shake > 0.0:
 		cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.03
 		shake = max(0.0, shake - dt * 1.6)
@@ -691,6 +768,7 @@ func _update_camera(dt: float) -> void:
 # ------------------------------------------------------------------ wanted / crime
 func set_wanted(n: int, why = "") -> void:
 	n = clampi(n, 0, 5)
+	if (br and br.active) or (pz and pz.mode != ""): n = 0   # no police in other dimensions
 	if n == wanted: return
 	if n > wanted and why != "": hud.feed(["someone just %s on %s lmaooo", "GPD everywhere. %s?? on %s", "bro really %s on %s"][randi() % 3] % [why, W.road_name_at(ppos()) if W.road_name_at(ppos()) != "" else "campus"], ["gatorgirl22", "swampkid", "uf_alum99", "midtownmike"][randi() % 4])
 	if n == 0 and wanted > 0: hud.center("", "You lost the cops.", Color(1, 1, 1), 2.0)

@@ -9,6 +9,7 @@ const ENT = preload("res://scripts/br/entities.gd")
 const BASE = Vector3(0, -800, 0)
 var g
 var active = false
+var loading = false
 var level = 0
 var cfg = {}
 var gen
@@ -80,6 +81,7 @@ func enter(from: Vector3, lvl = 0) -> void:
 		return_pos = from
 		g.E.enter_interior(); g.au.set_radio(false)
 		if g.wanted > 0: g.set_wanted(0)
+		g.equip("fists")   # no guns in the Backrooms
 		overlay.visible = true; hud_lbl.visible = true; g.hud.minimal = true
 		sanity = 100.0
 		g.hud.feed("guys glenn just fell through the floor at %s and hasn't come back" % g.W.district_at(from).capitalize(), "laith")
@@ -88,7 +90,11 @@ func enter(from: Vector3, lvl = 0) -> void:
 
 func load_level(n: int) -> void:
 	g.au.sfx("static", null, -4.0); g.au.sfx("whoosh", null, -2.0, 0.6)
-	g.hud.flash(Color(1, 1, 0.85), 0.9)
+	g.hud.flash(Color(1, 1, 0.85), 1.0)
+	# let the white flash actually reach the screen before the heavy work
+	loading = true
+	await get_tree().process_frame; await get_tree().process_frame
+	loading = false
 	_clear()
 	level = n; t = 0.0; ent_t = 0.0
 	gen = LA if n <= 10 else LB
@@ -116,9 +122,9 @@ func _apply_env() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_sky_contribution = 0.0; env.ambient_light_color = cfg.get("amb_col", Color(0.8, 0.75, 0.5)); env.ambient_light_energy = cfg.get("amb_e", 0.4)
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = cfg.get("exposure", 1.0)
 	env.fog_enabled = true; env.fog_light_color = cfg.get("fog_col", Color(0.5, 0.45, 0.3)); env.fog_density = cfg.get("fog", 0.02); env.fog_sky_affect = 0.3
-	env.volumetric_fog_enabled = cfg.get("vfog", 0.0) > 0.0; env.volumetric_fog_density = cfg.get("vfog", 0.0); env.volumetric_fog_albedo = cfg.get("fog_col", Color(0.5, 0.45, 0.3)); env.volumetric_fog_length = 64.0
-	env.ssao_enabled = true; env.ssao_intensity = 2.4; env.ssao_radius = 1.4
-	env.ssr_enabled = cfg.get("ssr", true); env.ssr_max_steps = 48
+	env.volumetric_fog_enabled = cfg.get("vfog", 0.0) > 0.0 and g.E.quality >= 2; env.fog_density = cfg.get("fog", 0.02) + (cfg.get("vfog", 0.0) * 0.6 if g.E.quality < 2 else 0.0); env.volumetric_fog_density = cfg.get("vfog", 0.0); env.volumetric_fog_albedo = cfg.get("fog_col", Color(0.5, 0.45, 0.3)); env.volumetric_fog_length = 64.0
+	env.ssao_enabled = g.E.quality >= 2; env.ssao_intensity = 2.4; env.ssao_radius = 1.4
+	env.ssr_enabled = cfg.get("ssr", true) and g.E.quality >= 2; env.ssr_max_steps = 32
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.0
 	env.adjustment_enabled = true; env.adjustment_saturation = cfg.get("sat", 0.9); env.adjustment_contrast = 1.06
 	g.cam.environment = env
@@ -187,7 +193,8 @@ func _stream(p: Vector3, force = false) -> void:
 	var order = want.keys(); order.sort_custom(func(a, b): return (a - c).length_squared() < (b - c).length_squared())
 	for k in order:
 		if chunks.has(k): continue
-		if not force and built >= 1: break
+		# entering a level only builds the chunk you land in; the rest stream in over the next frames (no freeze)
+		if built >= (1 if force else 2): break
 		var n = Node3D.new(); n.position = BASE + Vector3(k.x * S, 0, k.y * S); add_child(n)
 		chunks[k] = n
 		var ctx = {"k": k, "S": S, "rng": RandomNumberGenerator.new(), "lights": [], "exits": [], "items": [], "level": level, "br": self}
@@ -232,7 +239,7 @@ func _make_rain() -> void:
 
 # ------------------------------------------------------------------ per frame
 func tick(dt: float) -> void:
-	if not active: return
+	if not active or loading or gen == null: return
 	t += dt
 	if scare_e != null:   # jumpscare: it's in your face, then you wake up back in Gainesville
 		scare_t += dt
@@ -328,7 +335,8 @@ func _drink() -> void:
 
 func _entities(dt: float, p: Vector3) -> void:
 	var types: Array = cfg.get("entities", [])
-	if types.size() > 0 and entities.size() < cfg.get("max_ent", 1) and ent_t > cfg.get("ent_delay", 40.0):
+	# entities show up much sooner now (and one more of them per level)
+	if types.size() > 0 and entities.size() < mini(cfg.get("max_ent", 1) + 1, 3) and ent_t > cfg.get("ent_delay", 40.0) * (0.35 if entities.is_empty() else 0.6):
 		ent_t = 0.0
 		var tp = types[randi() % types.size()]
 		var e = ENT.spawn(tp, self, p, cfg)

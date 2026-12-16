@@ -420,6 +420,7 @@ func _physics_process(dt: float) -> void:
 		var mu: float = S.grip * (0.62 if (handbrake and not w.front) else 1.0)
 		var alpha = atan2(vlat, abs(vlong) + 1.5)
 		var fy = -mu * fz * sin(1.45 * atan(7.0 * alpha))
+		if player_driven and spd > 1.0: fy *= 0.15
 		var fx = 0.0
 		var driven: bool = (not w.front) or drive_n > 2.0
 		if driven: fx += eng / drive_n
@@ -438,16 +439,28 @@ func _physics_process(dt: float) -> void:
 		apply_force(wf * fx + wr * fy, r)
 		w.spin += vlong * dt / S.rad
 	# arcade assists: the car goes where you point it (yaw follows steering, no sideways skating, no wobble)
-	if grounded >= 3 and not handbrake and spd > 2.0:
+	if grounded >= 3 and spd > 1.0:
 		var wb: float = abs(S.wb) if S.has("wb") else S.len * 0.6
 		var want_yaw = -speed * tan(steer) / wb
-		var yaw_err = want_yaw - angular_velocity.dot(up)
-		apply_torque(up * yaw_err * mass * (2.2 if player_driven else 1.2))
-		var vlat_body = v.dot(right)
-		apply_central_force(-right * vlat_body * mass * (1.6 if player_driven else 0.8) * clampf(spd / 10.0, 0.3, 1.0))
-		# damp roll/pitch wobble
-		var av = angular_velocity; var yawv = up * av.dot(up)
-		apply_torque(-(av - yawv) * mass * 0.9)
+		# cap lateral acceleration so high-speed steering is calm instead of twitchy
+		var lat_max: float = 12.5 * S.grip / 1.6 if player_driven else 9.0
+		var ymax: float = lat_max / max(spd, 1.0)
+		want_yaw = clampf(want_yaw, -ymax, ymax)
+		var av = angular_velocity; var yawv: float = av.dot(up)
+		if player_driven:
+			# drive yaw rate and velocity directly: no tyre-force fighting, no fishtailing
+			var k = clampf(dt * (4.0 if handbrake else 11.0), 0.0, 1.0)
+			var want_y = want_yaw * (1.35 if handbrake else 1.0)
+			var nyaw = lerpf(yawv, want_y, k)
+			var rp = (av - up * yawv) * clampf(1.0 - dt * 8.0, 0.0, 1.0)
+			angular_velocity = rp + up * nyaw
+			var vlat_b = v.dot(right)
+			var grip_k = clampf(dt * (1.2 if handbrake else 9.0), 0.0, 1.0)
+			linear_velocity = v - right * vlat_b * grip_k
+		elif not handbrake:
+			apply_torque(up * (want_yaw - yawv) * mass * 1.2)
+			apply_central_force(-right * v.dot(right) * mass * 0.8 * clampf(spd / 10.0, 0.3, 1.0))
+			apply_torque(-(av - up * yawv) * mass * 0.9)
 	# anti-roll bars
 	if comps.size() == 4:
 		for pair in [[0, 1], [2, 3]]:

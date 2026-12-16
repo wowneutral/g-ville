@@ -119,6 +119,7 @@ func release_car(c) -> void:
 # ------------------------------------------------------------------ per frame
 func tick(dt: float) -> void:
 	if g.mode == "title" and g.cars.size() == 0: return
+	if (g.br and g.br.active) or (g.pz and g.pz.mode != ""): return   # the city sleeps while you're in another dimension
 	pop_t -= dt
 	var c = g.ppos() if g.mode != "title" else g.cam.global_position
 	if pop_t <= 0.0 and not frozen:
@@ -391,7 +392,7 @@ func _make_ped(p: Vector3, o: Dictionary) -> Dictionary:
 	if o.get("cop", false): hm.setup({"cop": true}); hm.set_weapon("pistol")
 	else: hm.setup({})
 	hm.global_position = p
-	var pd = {"h": hm, "state": o.get("state", "walk"), "sp": randf_range(1.15, 1.6), "brave": randf() < 0.2, "timer": 0.0, "cop": o.get("cop", false), "e": o.get("e", -1), "from": o.get("from", -1), "t": o.get("t", 0.0), "side": o.get("side", 1.0), "flee": Vector3.ZERO, "hit_cd": 0.0, "fly": Vector3.ZERO, "hp": 100.0, "shoot_cd": randf_range(0.8, 2.0)}
+	var pd = {"h": hm, "state": o.get("state", "walk"), "sp": randf_range(1.15, 1.6), "brave": randf() < 0.45, "timer": 0.0, "cop": o.get("cop", false), "e": o.get("e", -1), "from": o.get("from", -1), "t": o.get("t", 0.0), "side": o.get("side", 1.0), "flee": Vector3.ZERO, "hit_cd": 0.0, "fly": Vector3.ZERO, "hp": 100.0, "shoot_cd": randf_range(0.8, 2.0)}
 	peds.append(pd)
 	return pd
 
@@ -415,6 +416,19 @@ func knock(p, dir: Vector3, power: float) -> void:
 	if p.state == "dead": p.fly = dir * power; return
 	p.state = "down"; p.timer = randf_range(3.5, 5.0); p.h.knock(p.timer); p.fly = dir * power
 	if randf() < 0.3 and not p.cop: g.drop_cash(p.h.global_position)
+
+func melee_hit(p, f: Vector3, dmg: float, heavy: bool) -> void:
+	g.au.sfx("punch", p.h.global_position, 2.0, 1.2 if not heavy else 0.85)
+	p.hp -= dmg
+	if p.hp <= 0.0 or (heavy and p.state != "down" and randf() < 0.6): knock(p, f, 4.5 if heavy else 2.5)
+	else: p.h.flinch(); p.h.global_position += f * (0.45 if heavy else 0.25)
+	if p.hp <= 0.0: _kill(p)
+	elif p.state == "walk" or p.state == "flee": _startle(p, g.ppos())
+	if p.cop: crime(max(2, g.wanted + 1), "punched a cop", 1.0)
+	else: crime(1, "started a fight", 0.3)
+	# their friends get involved
+	for q in peds:
+		if q != p and q.h.global_position.distance_to(p.h.global_position) < 18.0 and q.state == "walk": _startle(q, p.h.global_position)
 
 func melee_at(at: Vector3, f: Vector3, dmg: float, heavy: bool) -> void:
 	if g.pz and g.pz.mode == "boss":
@@ -568,6 +582,7 @@ func _peds_tick(dt: float) -> void:
 				dir = dir.normalized()
 				var spd = 5.2 if p.state == "flee" else 4.6
 				if p.state != "flee" and dist < 1.2: spd = 0.0
+				if p.state == "fight" and dist < 3.0: spd = 2.2 if dist > 1.3 else 0.0   # square up instead of running into you
 				var np = pos + dir * spd * dt
 				if W.solid_at(np): np = pos + Vector3(dir.z, 0, -dir.x) * spd * dt
 				h.global_position = Vector3(np.x, _ground_y(np), np.z); h.speed = spd
@@ -578,8 +593,12 @@ func _peds_tick(dt: float) -> void:
 					h.yaw = atan2(dir.x, dir.z)
 					if p.shoot_cd <= 0.0 and dist < 45.0: _cop_shoot(p, dist)
 				elif p.cop: h.aim = false
-				if p.state == "fight" and dist < 1.4 and p.hit_cd <= 0.0 and g.P.car == null:
-					p.hit_cd = 1.1; h.do_punch(); g.au.sfx("punch", pos, -4.0); g.hurt_player(6.0)
+				if p.state == "fight" and dist < 1.6 and p.hit_cd <= 0.0 and g.P.car == null:
+					# wind up, then swing: you can see it coming and back off
+					p.hit_cd = randf_range(0.9, 1.5); h.do_punch()
+					get_tree().create_timer(0.28).timeout.connect(func():
+						if is_instance_valid(h) and p.state == "fight" and h.global_position.distance_to(g.body.global_position) < 1.9:
+							g.au.sfx("punch", h.global_position, -2.0); g.hurt_player(8.0); g.shake = max(g.shake, 0.15))
 				if p.state == "flee" and p.timer <= 0.0: p.state = "walk"; p.e = -1
 				if p.state == "fight" and (p.timer <= 0.0 or dist > 40.0): p.state = "walk"; p.e = -1
 				if p.cop and g.wanted == 0: p.state = "flee"; p.flee = tgt; p.timer = 3.0
