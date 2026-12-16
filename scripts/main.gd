@@ -11,8 +11,18 @@ const SHOTS = "/tmp/claude-0/-home-claude/2ab8cafc-6f9d-5af2-b9c6-12af3aaef620/s
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# loading screen first, so the window draws and responds while Gainesville is built
+	var load_ui = CanvasLayer.new(); load_ui.layer = 100; add_child(load_ui)
+	var bg = ColorRect.new(); bg.color = Color(0.03, 0.03, 0.04); bg.set_anchors_preset(Control.PRESET_FULL_RECT); load_ui.add_child(bg)
+	var lt = Label.new(); lt.text = "G-VILLE"; lt.add_theme_font_size_override("font_size", 96); lt.add_theme_color_override("font_color", Color(1, 0.55, 0.15)); lt.set_anchors_preset(Control.PRESET_CENTER); lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lt.position -= Vector2(200, 90); lt.size = Vector2(400, 120); load_ui.add_child(lt)
+	var ls = Label.new(); ls.text = "Loading Gainesville…"; ls.add_theme_font_size_override("font_size", 24); ls.set_anchors_preset(Control.PRESET_CENTER); ls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ls.position += Vector2(-300, 40); ls.size = Vector2(600, 40); load_ui.add_child(ls)
+	await get_tree().process_frame; await get_tree().process_frame
 	world = preload("res://scripts/world.gd").new(); world.name = "World"; add_child(world)
-	world.build()
+	var names = {"_roads": "roads", "_osm_buildings": "6,800 buildings", "_props": "street props", "_trees": "the oak canopy", "_lamps": "street lights", "_landmarks": "Century Tower & the Swamp"}
+	world.loading_cb = func(m): ls.text = "Loading Gainesville… " + names.get(m, "")
+	await world.build()
+	ls.text = "Compiling shaders (first launch can take a minute)…"
+	await get_tree().process_frame
 	envc = preload("res://scripts/env.gd").new(); add_child(envc)
 	envc.setup(self, 17.4)
 	game = preload("res://scripts/game.gd").new(); game.name = "Game"; add_child(game)
@@ -29,6 +39,8 @@ func _ready() -> void:
 	au.vol_master = float(game.save.vol); au.vol_music = float(game.save.music); au.apply_volume()
 	hud.show_title(true)
 	ai.populate(true)
+	await get_tree().process_frame; await get_tree().process_frame
+	load_ui.queue_free()
 	var args = OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--test="): _test(a.split("=")[1])

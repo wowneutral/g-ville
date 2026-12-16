@@ -104,6 +104,7 @@ func _input_map() -> void:
 		var jb = InputEventJoypadButton.new(); jb.button_index = pad[a]; InputMap.action_add_event(a, jb)
 
 func _load_save() -> void:
+	if OS.get_name() == "macOS": save.quality = 1   # laptops: medium by default (no SDFGI)
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:

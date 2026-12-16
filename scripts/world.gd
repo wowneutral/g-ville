@@ -28,6 +28,7 @@ func _sbody(p: Vector3) -> StaticBody3D:
 var rng = RandomNumberGenerator.new()
 var _last_night = -1.0
 var OSM = false
+var loading_cb: Callable
 var tower_pos = Vector3(-330, 49.5, 110)
 var BX0 = -900.0
 var BZ0 = -790.0
@@ -82,6 +83,8 @@ func build() -> void:
 	if not OSM: stages.append(_street_trees)
 	stages.append_array([_trees, _lamps, _signals, _landmarks, _ramps, _boundary])
 	for f in stages:
+		await get_tree().process_frame   # keep the window responsive while the city builds
+		if loading_cb.is_valid(): loading_cb.call(f.get_method())
 		var ts = Time.get_ticks_msec(); f.call()
 		if OS.is_debug_build(): print("  world.", f.get_method(), " ", Time.get_ticks_msec() - ts, " ms")
 	add_child(body_static)
