@@ -262,6 +262,12 @@ func _process(rdt: float) -> void:
 	E.sky.sun.directional_shadow_max_distance = E.sky.sun.directional_shadow_max_distance
 	var night: float = E.night_amount()
 	W.update_time(night, E.hour())
+	W.update_lamp_lights(cam.global_position, night if not (br and br.active) and (pz == null or pz.mode == "") else 0.0, rdt)
+	# moonlit night instead of pitch black: blend in a cool ambient + a touch more exposure
+	if not (br and br.active) and (pz == null or pz.mode == ""):
+		E.env.ambient_light_sky_contribution = 1.0 - 0.6 * night
+		E.env.ambient_light_color = Color(0.3, 0.36, 0.52); E.env.ambient_light_energy = 1.0 + 0.4 * night
+		E.env.tonemap_exposure = 1.05 + 0.4 * night
 	W.update_signals(gt)
 	for c in cars: c.set_night(night)
 	ai.tick(dt)

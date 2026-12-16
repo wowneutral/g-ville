@@ -115,6 +115,8 @@ func setup(o = {}) -> void:
 	_load_libs()
 	var out: Dictionary = {}
 	var who = o.get("who", "")
+	var robot = o.get("robot", "")
+	if robot in ["glenn", "laith"]: who = robot
 	if who != "": out = OUTFIT[who]; kind = who
 	cop = o.get("cop", false)
 	if cop: out = OUTFIT.cop; kind = "cop"
@@ -157,7 +159,48 @@ func setup(o = {}) -> void:
 	_build_tree()
 	_build_guns()
 	_scl = o.get("scale", randf_range(0.95, 1.04) * (0.97 if female else 1.0)); scale = Vector3.ONE * _scl
-	if o.has("robot") or o.get("boss", false): push_warning("person.gd does not do robots; use human.gd")
+	if robot != "": _robotize(o.get("boss", false))
+
+var core_mat: StandardMaterial3D
+func _robotize(boss: bool) -> void:
+	var glow = Color(1.0, 0.1, 0.55) if boss else Color(1.0, 0.55, 0.1)
+	if face_mi:
+		var fm: StandardMaterial3D = face_mi.material_override.duplicate(); fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; fm.albedo_color = Color(0.95, 0.9, 0.9); face_mi.material_override = fm
+	body_mi.set_instance_shader_parameter("robot", Vector4(1.0, glow.r, glow.g, glow.b))
+	if boss:
+		body_mi.set_instance_shader_parameter("top_col", Color(0.12, 0.12, 0.14)); body_mi.set_instance_shader_parameter("bottom_col", Color(0.08, 0.08, 0.1))
+	for mi in skel.get_children():
+		if mi is MeshInstance3D and mi != body_mi and mi != face_mi:
+			var m = StandardMaterial3D.new(); m.albedo_color = Color(0.1, 0.1, 0.11); m.metallic = 0.9; m.roughness = 0.25; mi.material_override = m
+	var chrome = StandardMaterial3D.new(); chrome.albedo_color = Color(0.78, 0.8, 0.84); chrome.metallic = 1.0; chrome.roughness = 0.12
+	var R = func(n): return skel.get_bone_global_rest(skel.find_bone(n))
+	# glowing chest reactor + light
+	core_mat = StandardMaterial3D.new(); core_mat.albedo_color = glow; core_mat.emission_enabled = true; core_mat.emission = glow; core_mat.emission_energy_multiplier = 6.0
+	var core = MeshInstance3D.new(); var sm = SphereMesh.new(); sm.radius = 0.06; sm.height = 0.12; core.mesh = sm; core.material_override = core_mat
+	_attach("spine_03", core, Transform3D(Basis(), R.call("spine_03").origin + Vector3(0, 0.02, 0.13)))
+	var lt = OmniLight3D.new(); lt.light_color = glow; lt.light_energy = 1.5 if not boss else 2.5; lt.omni_range = 2.5
+	_attach("spine_03", lt, Transform3D(Basis(), R.call("spine_03").origin + Vector3(0, 0.02, 0.3)))
+	# eyes glow through the photo face
+	for sx in [-1.0, 1.0]:
+		var e = MeshInstance3D.new(); var es = SphereMesh.new(); es.radius = 0.012; es.height = 0.024; e.mesh = es
+		var em = StandardMaterial3D.new(); em.albedo_color = glow; em.emission_enabled = true; em.emission = glow; em.emission_energy_multiplier = 9.0; em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; e.material_override = em
+		_attach("Head", e, Transform3D(Basis(), R.call("Head").origin + Vector3(sx * 0.034, 0.105, 0.128)))
+	if boss:
+		for side in ["l", "r"]:
+			var sx = -1.0 if side == "r" else 1.0
+			var pa = MeshInstance3D.new(); var pb = BoxMesh.new(); pb.size = Vector3(0.2, 0.08, 0.2); pa.mesh = pb; pa.material_override = chrome
+			_attach("upperarm_" + side, pa, Transform3D(Basis(Vector3.FORWARD, sx * 0.3), R.call("upperarm_" + side).origin + Vector3(sx * 0.03, 0.08, 0)))
+			var sp = MeshInstance3D.new(); var cm = CylinderMesh.new(); cm.top_radius = 0.0; cm.bottom_radius = 0.035; cm.height = 0.16; sp.mesh = cm; sp.material_override = chrome
+			_attach("upperarm_" + side, sp, Transform3D(Basis(), R.call("upperarm_" + side).origin + Vector3(sx * 0.03, 0.18, 0)))
+		var hp = MeshInstance3D.new(); var tm = TorusMesh.new(); tm.inner_radius = 0.12; tm.outer_radius = 0.145; hp.mesh = tm; hp.material_override = chrome
+		_attach("Head", hp, Transform3D(Basis(Vector3.FORWARD, PI / 2), R.call("Head").origin + Vector3(0, 0.1, -0.01)))
+		var chain = MeshInstance3D.new(); var ch = TorusMesh.new(); ch.inner_radius = 0.11; ch.outer_radius = 0.13; chain.mesh = ch
+		var gold = StandardMaterial3D.new(); gold.albedo_color = Color(1.0, 0.78, 0.3); gold.metallic = 1.0; gold.roughness = 0.2; chain.material_override = gold
+		_attach("spine_03", chain, Transform3D(Basis(Vector3.RIGHT, 1.2), R.call("neck_01").origin + Vector3(0, -0.06, 0.06)))
+
+func _attach(bone: String, node: Node3D, model_xf: Transform3D) -> void:
+	var ba = BoneAttachment3D.new(); ba.bone_name = bone; skel.add_child(ba)
+	ba.add_child(node); node.transform = skel.get_bone_global_rest(skel.find_bone(bone)).affine_inverse() * model_xf
 
 func _add_hair(name: String, col: Color) -> void:
 	if not _hair.has(name): _hair[name] = load("res://assets/chars/%s.glb" % name)

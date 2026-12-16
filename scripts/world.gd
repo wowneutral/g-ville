@@ -563,6 +563,29 @@ func _lamps() -> void:
 		var l = lamps[i]; LX.append(Transform3D(Basis(Vector3.UP, float(l[2])), Vector3(float(l[0]), 0.16, float(l[1]))))
 	_mm(am, LX, 700.0, true, 256.0)
 
+# real light pools under the street lights closest to the camera (a fixed pool of lights, re-assigned as you move)
+var _lamp_lights = []
+var _lamp_t = 0.0
+func update_lamp_lights(cam_pos: Vector3, night: float, dt: float) -> void:
+	if _lamp_lights.is_empty():
+		for i in 18:
+			var l = OmniLight3D.new(); l.light_color = Color(1.0, 0.76, 0.48); l.omni_range = 17.0; l.omni_attenuation = 1.3; l.shadow_enabled = false
+			l.light_energy = 0.0; l.light_specular = 0.4; l.visible = false; add_child(l); _lamp_lights.append(l)
+	_lamp_t -= dt
+	for l in _lamp_lights: l.light_energy = night * 2.6; l.visible = night > 0.05
+	if _lamp_t > 0.0 or night < 0.05: return
+	_lamp_t = 0.35
+	var best = []
+	for i in lamps.size():
+		var l = lamps[i]; var dx = float(l[0]) - cam_pos.x; var dz = float(l[1]) - cam_pos.z
+		var d2 = dx * dx + dz * dz
+		if d2 < 140.0 * 140.0: best.append([d2, i])
+	best.sort_custom(func(a, b): return a[0] < b[0])
+	for k in _lamp_lights.size():
+		var L: OmniLight3D = _lamp_lights[k]
+		if k < best.size(): L.global_position = lamp_head_pos(best[k][1]) + Vector3(0, -0.5, 0)
+		else: L.visible = false
+
 func lamp_head_pos(i: int) -> Vector3:
 	var l = lamps[i]; return Vector3(float(l[0]), 7.6, float(l[1])) + Basis(Vector3.UP, float(l[2])) * Vector3(-2.35, 0, 0)
 

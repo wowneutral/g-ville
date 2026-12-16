@@ -9,7 +9,7 @@ extends Node3D
 
 const Kit = preload("res://scripts/br/kit.gd")
 const Anim = preload("res://scripts/pz/animatronic.gd")
-const HumanS = preload("res://scripts/human.gd")
+const HumanS = preload("res://scripts/person.gd")
 const PZ = Vector3(0, -1600, 0)
 var g
 var built = false

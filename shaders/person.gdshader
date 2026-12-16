@@ -14,6 +14,7 @@ instance uniform vec4 shoe_col = vec4(0.9, 0.9, 0.9, 1.0);
 // x: sleeves (0 tank, 1 short, 2 long) · y: legs (0 shorts, 1 trousers) · z: top pattern (0 plain, 1 stripes, 2 hoodie, 3 jacket) · w: damage/blood 0..1
 instance uniform vec4 opts = vec4(1.0, 1.0, 0.0, 0.0);
 instance uniform float flash = 0.0;
+instance uniform vec4 robot = vec4(0.0);   // x: 1 = animatronic body · rgb of glow in yzw
 
 varying vec3 mpos;
 
@@ -85,6 +86,17 @@ void fragment() {
 		}
 		ALBEDO = col * (0.82 + 0.18 * n1) * (0.9 + 0.1 * fold);
 		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nm, 0.18);
+	}
+	if (robot.x > 0.5) {
+		// animatronic: chrome endoskeleton where skin was, painted armour plates where clothes were, glowing seams
+		vec2 g = UV * vec2(30.0, 30.0);
+		float seam = smoothstep(0.455, 0.49, max(abs(fract(g.x) - 0.5), abs(fract(g.y) - 0.5)));
+		float rivet = step(0.9, h21(floor(g))) * step(length(fract(g) - 0.5), 0.12);
+		vec3 plate = cloth < 0.5 ? vec3(0.42, 0.43, 0.46) : (cloth < 1.5 ? top_col.rgb : bottom_col.rgb);
+		ALBEDO = plate * (0.75 + 0.25 * vnoise(UV * 60.0)) * (1.0 - seam * 0.6) * (1.0 - rivet * 0.4);
+		METALLIC = cloth < 0.5 ? 0.95 : 0.65; ROUGHNESS = cloth < 0.5 ? 0.18 : 0.32;
+		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nm, 0.3);
+		EMISSION = vec3(robot.y, robot.z, robot.w) * seam * (cloth > 0.5 ? 0.75 : 0.15);
 	}
 	ALBEDO = mix(ALBEDO, vec3(0.35, 0.02, 0.02), opts.w * step(0.55, vnoise(UV * 30.0)));
 	ALBEDO += vec3(1.0, 0.2, 0.15) * flash;
