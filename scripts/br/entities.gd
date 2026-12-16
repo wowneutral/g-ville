@@ -2,6 +2,11 @@ extends RefCounted
 ## Backrooms entities (lore: backrooms-wiki). Each returns a dict {node, type, speed, ...}; update() -> "", "caught", "gone".
 
 const HumanS = preload("res://scripts/human.gd")
+const PersonS = preload("res://scripts/person.gd")
+
+static func _monster(br, kind: String, scl: float) -> Node3D:
+	var h = PersonS.new(); br.add_child(h); h.setup({"monster": kind, "scale": scl, "female": kind == "faceling" and randf() < 0.5})
+	return h
 const Kit = preload("res://scripts/br/kit.gd")
 const Anim = preload("res://scripts/pz/animatronic.gd")
 
@@ -21,7 +26,7 @@ static func spawn(tp: String, br, p: Vector3, cfg: Dictionary):
 	var e = {"type": tp, "speed": 3.8, "t": 0.0, "life": randf_range(50.0, 90.0), "warn": "Something is in here with you. RUN. (Shift)"}
 	match tp:
 		"shadow":
-			e.node = _humanoid(br, "shadow", 1.22); e.speed = 3.9
+			e.node = _monster(br, "shadow", 1.22); e.speed = 3.9
 		"smiler":
 			var n = Node3D.new(); br.add_child(n)
 			for s in [-1, 1]:
@@ -31,11 +36,11 @@ static func spawn(tp: String, br, p: Vector3, cfg: Dictionary):
 			var teeth = Label3D.new(); teeth.text = "▀▀▀▀▀▀▀"; teeth.font_size = 48; teeth.pixel_size = 0.006; teeth.modulate = Color(2, 2, 1.8); teeth.position = Vector3(0, 1.67, 0.01); n.add_child(teeth)
 			e.node = n; e.speed = 5.4; e.dark_only = true; e.warn = "Something is smiling at you in the dark. Find light."
 		"hound":
-			var h = _humanoid(br, "shadow", 1.1, Color(0.16, 0.14, 0.13)); h.body.rotation.x = 1.35; h.body.position = Vector3(0, -0.25, 0.4)
-			e.node = h; e.speed = 6.1; e.crawl = true; e.warn = "A Hound caught your scent. Don't look away — back off slowly or RUN."
+			var h = _monster(br, "hound", 1.1)
+			e.node = h; e.speed = 6.1; e.warn = "A Hound caught your scent. Don't look away — back off slowly or RUN."
 			br.g.au.sfx("growl", pos, 6.0, 0.8)
 		"faceling":
-			var h = _humanoid(br, "", 1.0, Color(0.88, 0.82, 0.76)); h.face_mi.visible = false
+			var h = _monster(br, "faceling", 1.0)
 			e.node = h; e.speed = 1.8; e.warn = "A Faceling is wandering nearby. Don't let it touch you."
 		"skinstealer":
 			var h = Anim.new(); br.add_child(h); h.setup("laith", 1.1, true)
@@ -46,8 +51,7 @@ static func spawn(tp: String, br, p: Vector3, cfg: Dictionary):
 			h.set_eyes(0.0)
 			e.node = h; e.speed = 4.9; e.warn = "A Skin-Stealer is hunting. Do NOT let it reach you."
 		"mangled":
-			var h = _humanoid(br, "shadow", 1.3, Color(0.07, 0.06, 0.06))
-			for j in [h.sh[0], h.sh[1], h.th[0], h.th[1], h.neck]: j.rotation = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+			var h = _monster(br, "mangled", 1.3)
 			e.node = h; e.speed = 4.4; e.warn = "The Mangled stepped out of the fog."
 		"spider":
 			var n = Node3D.new(); br.add_child(n)

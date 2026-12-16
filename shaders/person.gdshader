@@ -82,7 +82,7 @@ void fragment() {
 		} else {
 			col = shoe_col.rgb;
 			ROUGHNESS = 0.55;
-			if (mpos.y < 0.035) col = vec3(0.92);   // soles
+			if (mpos.y < 0.035 && opts.y > 0.5) col = vec3(0.92);   // soles
 		}
 		ALBEDO = col * (0.82 + 0.18 * n1) * (0.9 + 0.1 * fold);
 		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nm, 0.18);
@@ -98,7 +98,8 @@ void fragment() {
 		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nm, 0.3);
 		EMISSION = vec3(robot.y, robot.z, robot.w) * seam * (cloth > 0.5 ? 0.75 : 0.15);
 	}
-	ALBEDO = mix(ALBEDO, vec3(0.35, 0.02, 0.02), opts.w * step(0.55, vnoise(UV * 30.0)));
+	float blood = opts.w * smoothstep(0.62, 0.7, vnoise(UV * 18.0 + 7.0));
+	ALBEDO = mix(ALBEDO, vec3(0.16, 0.005, 0.005), blood); ROUGHNESS = mix(ROUGHNESS, 0.15, blood);
 	ALBEDO += vec3(1.0, 0.2, 0.15) * flash;
 	SPECULAR = 0.4;
 }

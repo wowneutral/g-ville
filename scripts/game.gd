@@ -584,8 +584,31 @@ func special() -> void:
 		hud.feed("WHO PLAYED THAT BASS?? my windows are gone", "bodiddley_bob")
 
 # ------------------------------------------------------------------ camera
+var _bob = 0.0
+var first_person = false
+func fp_active() -> bool:
+	return P.car == null and (first_person or (br != null and br.active and not br_third))
+var br_third = false
 func _update_camera(dt: float) -> void:
 	mouse_idle += dt
+	if Input.is_action_just_pressed("camera"):
+		if br and br.active: br_third = not br_third
+		else: first_person = not first_person
+	for who in CH: CH[who].h.fp_hide = false
+	if fp_active() and mode != "dead":
+		# first person: eyes at head height, body hidden, slight head bob from movement
+		var hp = body.get_global_transform_interpolated().origin + Vector3(0, 1.62 * P.h.scale.y, 0)
+		_bob += dt * clampf(foot_speed, 0.0, 8.0) * 1.7
+		hp.y += sin(_bob * 2.0) * 0.03 * clampf(foot_speed / 4.0, 0.0, 1.0)
+		cam.global_position = hp
+		var fwd3 = Vector3(-sin(cam_yaw) * cos(cam_pitch), -sin(cam_pitch), -cos(cam_yaw) * cos(cam_pitch))
+		cam.look_at(hp + fwd3)
+		cam.fov = lerpf(cam.fov, 50.0 if aiming else 72.0, dt * 8.0)
+		P.h.fp_hide = true
+		if shake > 0.0:
+			cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.03
+			shake = max(0.0, shake - dt * 1.6)
+		return
 	var target: Vector3; var dist: float; var height: float
 	if P.car:
 		var c = P.car

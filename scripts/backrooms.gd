@@ -238,7 +238,10 @@ func tick(dt: float) -> void:
 		scare_t += dt
 		var cam = g.cam; var f = -cam.global_transform.basis.z; f.y = 0; f = f.normalized()
 		var n: Node3D = scare_e.node
-		n.global_position = cam.global_position + f * lerpf(1.6, 0.55, clampf(scare_t * 6.0, 0.0, 1.0)) - Vector3(0, 1.75 if not scare_e.get("crawl", false) else 1.0, 0)
+		var hh = 1.75 if not scare_e.get("crawl", false) else 1.0
+		if n.has_method("do_scare"): hh = 1.6 * n.scale.y * n.model.scale.y * (0.62 if n.monster == "hound" else 1.0)
+		if scare_t <= dt * 1.5 and n.has_method("do_scare"): n.do_scare()
+		n.global_position = cam.global_position + f * lerpf(1.6, 0.5, clampf(scare_t * 6.0, 0.0, 1.0)) - Vector3(0, hh, 0)
 		n.rotation.y = atan2(-f.x, -f.z)
 		if n.has_method("tick"): n.speed = 0.0; n.tick(dt, cam.global_position)
 		cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.03 * max(0.0, 1.2 - scare_t)

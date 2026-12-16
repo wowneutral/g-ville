@@ -124,9 +124,16 @@ static func build(n: int, root: Node3D, ctx: Dictionary) -> void:
 	B.commit()
 
 # ------------------------------------------------------------------ Level 0: The Lobby
+static var _l0w: ShaderMaterial
+static func _l0_wall() -> ShaderMaterial:
+	if _l0w: return _l0w
+	_l0w = ShaderMaterial.new(); _l0w.shader = load("res://shaders/br_wallpaper.gdshader")
+	_l0w.set_shader_parameter("noise_tex", Kit.noise_tex)
+	if ResourceLoader.exists("res://tex/pbr/Wallpaper001A/normal.jpg"): _l0w.set_shader_parameter("paper_nrm", load("res://tex/pbr/Wallpaper001A/normal.jpg"))
+	return _l0w
 static func _l0(B, ctx) -> void:
 	var S = 32.0; var h = 2.9; var k: Vector2i = ctx.k
-	var wall = Kit.pbr("Wallpaper001A", Color(1.0, 0.9, 0.5), 0.7, 1.0, true, {"normal": 0.6})
+	var wall = _l0_wall()
 	var carpet = Kit.pbr("Carpet012", Color(0.92, 0.78, 0.48), 0.7, 1.0, true, {"normal": 1.4})
 	var ceil = Kit.pbr("OfficeCeiling001", Color(0.95, 0.92, 0.78), 0.42)
 	floor_ceil(B, S, h, carpet, ceil)

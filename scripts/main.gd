@@ -354,6 +354,17 @@ func _test(kind: String) -> void:
 			for ck in game.br.chunks.values(): nm += ck.get_child_count() if ck is Node else 0
 			print("LEVEL ", n, " nodes ", nm, " sun ", game.br.get_node("Sun").visible if game.br.has_node("Sun") else "none", " body ", game.body.global_position, " chunks ", game.br.chunks.size(), " exits ", game.br.exits.size() if "exits" in game.br else -1, " fps ", Engine.get_frames_per_second())
 			await _shot("lvl%02d" % int(n))
+			if OS.get_environment("ENT") != "":
+				for et in OS.get_environment("ENT").split(","):
+					var e = game.br.ENT.spawn(et, game.br, game.body.global_position, game.br.cfg)
+					var fwd = Vector3(-sin(game.cam_yaw), 0, -cos(game.cam_yaw))
+					e.node.global_position = game.body.global_position + fwd * 3.2 + Vector3(0.6, 0, 0)
+					e.node.rotation.y = atan2(-fwd.x, -fwd.z)
+					if e.node.has_method("tick"):
+						e.node.yaw = e.node.rotation.y; e.node.speed = 1.0
+						for i in 30: e.node.tick(0.03, game.cam.global_position); await get_tree().process_frame
+					await _shot("ent_" + et)
+					e.node.queue_free()
 		get_tree().quit(); return
 	elif kind == "worlds":
 		await _frames(4)

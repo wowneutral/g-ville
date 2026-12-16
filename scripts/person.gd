@@ -152,6 +152,19 @@ func setup(o = {}) -> void:
 	if cop: hs = "hair-buzzed"
 	var hair_list = [hs] if hs != "" else []
 	if out.get("beard", false) or (not female and who == "" and randf() < 0.25): hair_list.append("hair-beard")
+	monster = o.get("monster", "")
+	if monster != "":
+		var mc = {"shadow": Color(0.012, 0.011, 0.013), "mangled": Color(0.2, 0.1, 0.09), "faceling": Color(0.93, 0.84, 0.78), "hound": Color(0.1, 0.085, 0.08)}.get(monster, skin)
+		for k in ["skin_col", "top_col", "bottom_col", "shoe_col"]: body_mi.set_instance_shader_parameter(k, mc)
+		body_mi.set_instance_shader_parameter("opts", Vector4(0, 0, 0, 0.8 if monster == "mangled" else 0.0))
+		if monster == "shadow": model.scale = Vector3(0.82, 1.18, 0.82)   # too tall, too thin
+		if monster == "faceling": model.scale = Vector3(0.95, 1.06, 0.95)
+		hair_list = []
+		for mi in skel.get_children():
+			if mi is MeshInstance3D and (mi.name == "Eyebrows" or mi.name == "Eyes"):
+				mi.visible = monster in ["shadow", "hound"] and mi.name == "Eyes"
+				if mi.visible:
+					var em = StandardMaterial3D.new(); em.albedo_color = Color(1, 1, 0.95); em.emission_enabled = true; em.emission = Color(1, 0.98, 0.9); em.emission_energy_multiplier = 7.0; em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mi.material_override = em
 	for h in hair_list: _add_hair(h, hcol)
 	if cop: _cop_cap()
 	# photo faces for the two leads
@@ -162,6 +175,7 @@ func setup(o = {}) -> void:
 	if robot != "": _robotize(o.get("boss", false))
 
 var core_mat: StandardMaterial3D
+var monster = ""
 func _robotize(boss: bool) -> void:
 	var glow = Color(1.0, 0.1, 0.55) if boss else Color(1.0, 0.55, 0.1)
 	if face_mi:
@@ -262,7 +276,10 @@ func _build_tree() -> void:
 	tree.add_animation_library("ual1", _lib1); tree.add_animation_library("ual2", _lib2)
 	var bt = AnimationNodeBlendTree.new()
 	var loco = AnimationNodeBlendSpace1D.new(); loco.min_space = 0.0; loco.max_space = 9.0
-	for p in [["Idle", 0.0], ["Walk", 1.5], ["Jog_Fwd", 3.6], ["Sprint", 6.6]]: loco.add_blend_point(_anim(p[0]), p[1])
+	var pts = [["Idle", 0.0], ["Walk", 1.5], ["Jog_Fwd", 3.6], ["Sprint", 6.6]]
+	if monster in ["shadow", "mangled", "faceling"]: pts = [["Zombie_Idle", 0.0], ["Zombie_Walk_Fwd", 1.0], ["Jog_Fwd", 3.6], ["Sprint", 6.0]]
+	elif monster == "hound": pts = [["Crouch_Idle", 0.0], ["Crouch_Fwd", 1.2], ["Sprint", 7.0]]
+	for p in pts: loco.add_blend_point(_anim(p[0]), p[1])
 	bt.add_node("loco", loco)
 	bt.add_node("ts", AnimationNodeTimeScale.new())
 	var aimbs = AnimationNodeBlendSpace1D.new(); aimbs.min_space = -1.0; aimbs.max_space = 1.0
@@ -327,6 +344,7 @@ func flinch() -> void:
 func do_gesture(_g = "agree", tm = 1.8) -> void:
 	_one_shot(["Yes", "Idle_No", "Interact"][randi() % 3] if _g != "agree" else "Yes", 1.0)
 func fire() -> void: recoil = 1.0
+func do_scare() -> void: _one_shot("Zombie_Scratch", 1.6)
 func set_weapon(wp: String) -> void:
 	weapon = wp; gun_pistol.visible = wp == "pistol"; gun_rifle.visible = wp == "rifle"
 func set_face(face: String) -> void:
@@ -372,7 +390,7 @@ var _act_speed = 1.0
 
 func tick(dt: float, cam_pos: Vector3) -> void:
 	var d2 = global_position.distance_squared_to(cam_pos)
-	visible = not _hidden and d2 < 170.0 * 170.0
+	visible = not _hidden and not fp_hide and d2 < 170.0 * 170.0
 	if seat_car and is_instance_valid(seat_car):
 		global_transform = seat_car.get_global_transform_interpolated() * seat_xf
 		scale = Vector3.ONE * _scl
@@ -386,7 +404,7 @@ func tick(dt: float, cam_pos: Vector3) -> void:
 	var s = clampf(speed, 0.0, 10.0)
 	var cur = float(tree.get("parameters/loco/blend_position"))
 	tree.set("parameters/loco/blend_position", lerpf(cur, s, clampf(adt * 8.0, 0.0, 1.0)))
-	tree.set("parameters/ts/scale", 1.0 if s < 6.6 else s / 6.6)
+	tree.set("parameters/ts/scale", (1.0 if s < 6.6 else s / 6.6) * (1.35 if monster == "hound" else 1.0))
 	var aiming = aim and weapon != "fists" and _down_state == 0 and not driving
 	var ab = float(tree.get("parameters/aim/blend_amount"))
 	tree.set("parameters/aim/blend_amount", move_toward(ab, 1.0 if (aiming or weapon == "rifle") else 0.0, adt * 6.0))
@@ -406,3 +424,4 @@ func tick(dt: float, cam_pos: Vector3) -> void:
 	tree.advance(adt * (_act_speed if bool(tree.get("parameters/act/active")) else 1.0))
 var _acc = 0.0
 var _scl = 1.0
+var fp_hide = false
