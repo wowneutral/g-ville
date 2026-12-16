@@ -218,6 +218,7 @@ func setup(o = {}) -> void:
 	scale = Vector3.ONE * o.get("scale", randf_range(0.94, 1.04) * (0.95 if female else 1.0))
 	phase = randf() * TAU
 	if robot != "": _robotize(robot, hr, hs)
+	if o.get("boss", false): _bossify(hr, hs)
 
 func _hair(style: String, mh: Material, hs: float, hr: float) -> void:
 	var c = Vector3(0, 0.11 * hs, 0)
@@ -378,6 +379,29 @@ func _robotize(robot: String, hr: float, hs: float) -> void:
 		_part(head, _box(0.14 * hs, 0.06 * hs, 0.16 * hs), m, Vector3(0, 0.07 * hs, hr * 0.95))
 	if robot != "shadow":
 		for sgn in [-1, 1]: _part(head, _caps(0.03, 0.12), m, Vector3(sgn * hr * 0.6, 0.25 * hs, 0), Vector3(0, 0, sgn * -0.4))
+
+## LAITH-BOT: Laith's own face on a chrome war-machine — pauldrons, chest reactor, headphones, gold chain, spikes
+var core_mat: StandardMaterial3D
+func _bossify(hr: float, hs: float) -> void:
+	var chrome = StandardMaterial3D.new(); chrome.albedo_color = Color(0.75, 0.76, 0.8); chrome.metallic = 1.0; chrome.roughness = 0.12
+	var black = StandardMaterial3D.new(); black.albedo_color = Color(0.03, 0.03, 0.035); black.metallic = 0.6; black.roughness = 0.3
+	var gold = StandardMaterial3D.new(); gold.albedo_color = Color(1.0, 0.76, 0.3); gold.metallic = 1.0; gold.roughness = 0.2
+	core_mat = StandardMaterial3D.new(); core_mat.albedo_color = Color(1, 0.05, 0.6); core_mat.emission_enabled = true; core_mat.emission = Color(1, 0.05, 0.6); core_mat.emission_energy_multiplier = 8.0
+	var neon = StandardMaterial3D.new(); neon.albedo_color = Color(1, 0.05, 0.2); neon.emission_enabled = true; neon.emission = Color(1, 0.05, 0.2); neon.emission_energy_multiplier = 6.0
+	# his face stays fully readable
+	var fm: StandardMaterial3D = face_mi.material_override.duplicate(); fm.albedo_color = Color(1, 1, 1); fm.emission_energy_multiplier = 0.55; face_mi.material_override = fm; face_mi.visible = true
+	for i in 2:
+		var sd = -1.0 if i == 0 else 1.0
+		_part(sh[i], _sphere(0.13), chrome, Vector3(0, 0.02, 0), Vector3.ZERO, Vector3(1.25, 0.8, 1.15))           # pauldron
+		for k in 3: _part(sh[i], _caps(0.018, 0.12), black, Vector3(sd * 0.03, 0.12, -0.05 + k * 0.05), Vector3(0, 0, sd * -0.5))  # spikes
+		_part(el[i], _box(0.11, 0.2, 0.11), chrome, Vector3(0, -0.12, 0)); _part(el[i], _box(0.115, 0.02, 0.115), neon, Vector3(0, -0.06, 0))
+		_part(head, _sphere(0.055), black, Vector3(sd * hr * 1.02, 0.1 * hs, 0), Vector3.ZERO, Vector3(0.5, 1.0, 1.0))   # headphone cups
+	_part(head, _box(hr * 2.1, 0.025, 0.04), black, Vector3(0, 0.1 * hs + hr * 0.95, 0))                                # headband
+	_part(spine, _box(0.34, 0.3, 0.06), chrome, Vector3(0, 0.25, 0.13))                                               # chest plate
+	_part(spine, _sphere(0.055), core_mat, Vector3(0, 0.27, 0.165))                                                    # reactor
+	var lt = OmniLight3D.new(); lt.light_color = Color(1, 0.1, 0.6); lt.light_energy = 2.0; lt.omni_range = 4.0; lt.position = Vector3(0, 0.27, 0.3); spine.add_child(lt)
+	for k in 9: _part(spine, _sphere(0.02), gold, Vector3(sin(k * 0.39 - 1.57) * 0.13, 0.43 - abs(k - 4) * -0.0 - (4 - abs(k - 4)) * 0.025, 0.14 + cos(k * 0.39 - 1.57) * 0.02))   # gold chain
+	_part(spine, _box(0.07, 0.07, 0.02), gold, Vector3(0, 0.3, 0.17))
 
 func do_drink() -> void:
 	drink_t = 2.0

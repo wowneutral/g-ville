@@ -124,6 +124,20 @@ func _test(kind: String) -> void:
 		game.cam.environment = envx; envc.enter_interior(); game.set_process(false); hud.visible = false
 		game.cam.global_position = base + Vector3(0, 6, 7); game.cam.look_at(base)
 		await _frames(nf); await _shot("mat"); get_tree().quit(); return
+	elif kind == "pzboss":
+		var pz = game.pz
+		game.body.global_position = pz.entrance; await _frames(2)
+		pz.enter(); pz._start_night(5); pz.atk_t = 99.0
+		for i in nf: await get_tree().process_frame
+		game.set_process(false)
+		var bp = pz.boss.global_position
+		game.cam.global_position = bp + Vector3(1.0, 5.4, -5.5); game.cam.look_at(bp + Vector3(0, 5.3, 0))
+		for i in nf: pz.boss.tick(0.03, game.cam.global_position); await get_tree().process_frame
+		await _shot("boss_face")
+		game.cam.global_position = bp + Vector3(6, 2.5, -16); game.cam.look_at(bp + Vector3(0, 3.5, 0))
+		for i in nf: pz.boss.tick(0.03, game.cam.global_position); await get_tree().process_frame
+		await _shot("boss_wide")
+		get_tree().quit(); return
 	elif kind == "pz":
 		var pz = game.pz
 		game.body.global_position = pz.entrance; await _frames(2)

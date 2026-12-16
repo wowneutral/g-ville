@@ -35,6 +35,8 @@ var hud_lbl: Label
 var transition_t = 0.0
 var visited = {}
 var rain: GPUParticles3D
+var scare_e = null
+var scare_t = 0.0
 
 func setup(game) -> void:
 	g = game
@@ -129,7 +131,8 @@ func _apply_env() -> void:
 	g.body.floor_max_angle = deg_to_rad(55)
 
 func leave(reason = "") -> void:
-	active = false
+	active = false; scare_e = null
+	if g.mode == "fnag" and (g.pz == null or g.pz.mode == ""): g.mode = "play"
 	_clear()
 	for e in entities: e.node.queue_free()
 	entities.clear()
@@ -231,6 +234,18 @@ func _make_rain() -> void:
 func tick(dt: float) -> void:
 	if not active: return
 	t += dt
+	if scare_e != null:   # jumpscare: it's in your face, then you wake up back in Gainesville
+		scare_t += dt
+		var cam = g.cam; var f = -cam.global_transform.basis.z; f.y = 0; f = f.normalized()
+		var n: Node3D = scare_e.node
+		n.global_position = cam.global_position + f * lerpf(1.6, 0.55, clampf(scare_t * 6.0, 0.0, 1.0)) - Vector3(0, 1.75 if not scare_e.get("crawl", false) else 1.0, 0)
+		n.rotation.y = atan2(-f.x, -f.z)
+		if n.has_method("tick"): n.speed = 0.0; n.tick(dt, cam.global_position)
+		cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.03 * max(0.0, 1.2 - scare_t)
+		g.hud.flash(Color(1, 1, 1), 0.3 if scare_t < 0.07 else 0.0)
+		overlay.material.set_shader_parameter("amount", 1.0)
+		if scare_t > 1.4: scare_e = null; leave("caught")
+		return
 	var p = g.body.global_position
 	stream_t -= dt
 	if stream_t <= 0.0: stream_t = 0.05; _stream(p)
@@ -318,6 +333,7 @@ func _entities(dt: float, p: Vector3) -> void:
 	for e in entities.duplicate():
 		var r = ENT.update(e, dt, self, p)
 		if r == "caught":
-			g.au.sfx("scream1", null, 6.0); g.shake = 1.2
-			leave("caught"); return
+			g.au.sfx("jumpscare", null, 8.0); g.shake = 1.2
+			scare_e = e; scare_t = 0.0; if g.mode == "play": g.mode = "fnag"
+			return
 		elif r == "gone": e.node.queue_free(); entities.erase(e)

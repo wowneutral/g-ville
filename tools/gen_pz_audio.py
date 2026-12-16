@@ -94,3 +94,51 @@ for i, f in enumerate([523.25, 659.25, 783.99, 1046.5]):
     s = int(i * 0.45 * SR); k = np.arange(n - s) / SR
     y[s:] += (np.sin(2 * np.pi * f * k) + 0.3 * np.sin(2 * np.pi * f * 2.01 * k)) * np.exp(-k * 1.2)
 save('chime', reverb(y, 2.0, 0.4))
+
+# ---------------------------------------------------------------- v2 horror pass
+def load_ogg(n):
+    raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', f'{OUT}/{n}.ogg', '-f', 's16le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
+    return np.frombuffer(raw, dtype='<i2').astype(np.float64) / 32768.0
+def fit(x, n): y = np.zeros(n); y[:min(n, len(x))] = x[:n]; return y
+def resample(x, f):
+    idx = np.arange(0, len(x) - 1, f); i0 = idx.astype(int); fr = idx - i0
+    return x[i0] * (1 - fr) + x[np.minimum(i0 + 1, len(x) - 1)] * fr
+# JUMPSCARE: sub hit + metal shriek sweep + distorted animatronic roar + human screams + static burst
+L = 2.2; n = int(SR * L); tt = t(L)
+sub = np.sin(2 * np.pi * (70 * np.exp(-tt * 4) + 28) * tt) * np.exp(-tt * 2.5) * 1.6
+f = 1800 + 2600 * np.sin(np.pi * np.minimum(tt / 0.9, 1.0)) + 300 * np.sin(2 * np.pi * 23 * tt)
+ph = np.cumsum(2 * np.pi * f / SR)
+shriek = (np.sin(ph) + 0.6 * np.sin(ph * 1.51) + 0.4 * np.sin(ph * 2.37)) * np.exp(-np.maximum(0, tt - 1.2) * 4) * 0.7
+roar_f = 110 + 60 * np.sin(2 * np.pi * 17 * tt) + 40 * rng.standard_normal(n).cumsum() / np.sqrt(np.arange(1, n + 1))
+rph = np.cumsum(2 * np.pi * roar_f / SR)
+roar = np.tanh((2 * (rph / (2 * np.pi) % 1) - 1) * 4 + rng.standard_normal(n) * 0.9) * np.exp(-np.maximum(0, tt - 1.4) * 5)
+scr = fit(load_ogg('scream1'), n) * 0.9 + fit(resample(load_ogg('scream2'), 0.85), n) * 0.7 + fit(load_ogg('ascream'), n) * 0.8
+static_ = bpf(rng.standard_normal(n), 800, 10000) * (np.exp(-tt * 10) + 0.4 * (np.sin(2 * np.pi * 9 * tt) > 0.3) * np.exp(-tt * 1.5))
+x = sub + shriek + roar * 0.8 + scr + static_ * 0.6
+x = np.tanh(x * 2.2) * np.minimum(1, tt * 200)
+x = (np.round(x * 24) / 24) * 0.5 + x * 0.5     # bit-crush grit
+save('jumpscare', x)
+# STING: when an animatronic spots you - dissonant string cluster + metal scrape
+L = 2.5; n = int(SR * L); tt = t(L); x = np.zeros(n)
+for f0 in [311.1, 329.6, 349.2, 466.2, 493.9, 622.3]:
+    vib = 1 + 0.006 * np.sin(2 * np.pi * (5 + rng.random()) * tt)
+    phs = np.cumsum(2 * np.pi * f0 * vib / SR)
+    saw = sum(np.sin(phs * h) / h for h in range(1, 12))
+    x += saw * np.minimum(1, tt * 30) * np.exp(-tt * 1.1)
+x += bpf(rng.standard_normal(n), 2000, 7000) * np.exp(-tt * 3) * 0.8
+save('sting', reverb(np.tanh(x * 0.6), 1.6, 0.4))
+# CHASE loop (4 s): pounding low drum + heartbeat + ticking metal + rising drone
+L = 4.0; n = int(SR * L); tt = t(L); x = np.zeros(n)
+for k in range(8):
+    i = int(k * 0.5 * SR); m = int(0.35 * SR); kk = np.arange(m) / SR
+    x[i:i + m] += np.sin(2 * np.pi * (60 * np.exp(-kk * 20) + 40) * kk) * np.exp(-kk * 9) * 1.4
+for k in range(16):
+    i = int(k * 0.25 * SR + 0.125 * SR); m = int(0.05 * SR)
+    if i + m < n: x[i:i + m] += bpf(rng.standard_normal(m), 3000, 9000) * np.exp(-np.arange(m) / SR * 80) * 0.5
+drone = sum(np.sin(2 * np.pi * f * tt + rng.random()) for f in [55, 55.7, 82.4, 110.3]) * 0.25
+x += drone * (0.6 + 0.4 * np.sin(2 * np.pi * tt / 4.0))
+save('chase', x)
+# WHISPER / breathing behind you (Backrooms + Pizzaplex ambience)
+L = 3.0; n = int(SR * L); tt = t(L)
+x = bpf(rng.standard_normal(n), 1500, 6000) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.1 * tt) * np.sin(2 * np.pi * 0.7 * tt)) * np.sin(np.pi * tt / L)
+save('whisper', reverb(x, 1.2, 0.4))

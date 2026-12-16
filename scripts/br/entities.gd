@@ -97,6 +97,18 @@ static func update(e: Dictionary, dt: float, br, p: Vector3) -> String:
 		var nd: AudioStreamPlayer3D = n
 		if not nd.playing and randf() < dt * 0.3: nd.pitch_scale = randf_range(0.6, 0.9); nd.play()
 		return ""
+	# stalk: wander until it sees or hears you, then hunt
+	if not e.get("hunt", false) and e.type not in ["lurker", "thing"]:
+		var los = false
+		if dist < 22.0:
+			var lq = PhysicsRayQueryParameters3D.create(ep + Vector3(0, 1.5, 0), p + Vector3(0, 1.5, 0)); lq.exclude = [br.g.body.get_rid()]
+			los = br.g.get_world_3d().direct_space_state.intersect_ray(lq).is_empty()
+		var loud = Input.is_action_pressed("sprint") and dist < 14.0
+		if dist < 7.0 or (los and dist < 18.0) or loud or e.t > 45.0:
+			e.hunt = true; br.g.au.sfx("sting", null, -3.0); br.g.au.sfx("growl", ep, 2.0, randf_range(0.6, 0.9))
+		else:
+			if not e.has("wdir") or fmod(e.t, 4.0) < dt: var wa = randf() * TAU; e.wdir = Vector3(sin(wa), 0, cos(wa)).lerp(dir, 0.35).normalized()
+			dir = e.wdir; spd *= 0.4
 	var np = ep + dir * spd * dt
 	if not e.get("fly", false) and not e.get("swim", false):
 		var q = PhysicsRayQueryParameters3D.create(ep + Vector3(0, 0.8, 0), ep + Vector3(0, 0.8, 0) + dir * 0.9); q.exclude = [br.g.body.get_rid()]

@@ -1,8 +1,8 @@
 #!/bin/bash
 S=/tmp/claude-0/-home-claude/2ab8cafc-6f9d-5af2-b9c6-12af3aaef620/scratchpad
-cd /home/claude/gville
+cd /home/claude/g-ville
 i=0
-for seg in "0:20.5" "20.5:41.5" "41.5:60"; do
+for seg in "0:20.5" "20.5:41.5" "41.5:56.5" "56.5:72.6"; do
   a=${seg%%:*}; b=${seg##*:}
   if [ ! -s $S/seg$i.done ]; then
     rm -f $S/seg$i.avi

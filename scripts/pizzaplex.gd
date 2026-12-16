@@ -9,6 +9,7 @@ extends Node3D
 
 const Kit = preload("res://scripts/br/kit.gd")
 const Anim = preload("res://scripts/pz/animatronic.gd")
+const HumanS = preload("res://scripts/human.gd")
 const PZ = Vector3(0, -1600, 0)
 var g
 var built = false
@@ -62,11 +63,13 @@ var mbox: AudioStreamPlayer
 var music: AudioStreamPlayer
 var shadow_t = 30.0
 var decor = []
+var statue: Node3D
 var breath = 100.0
 var hold_breath = false
 var exposed_t = 0.0
 var event_t = 15.0
 var lbl_obj: Label
+var chase_p: AudioStreamPlayer
 # office night
 var cam_yaw = 0.0
 var hour = 0.0
@@ -222,7 +225,7 @@ func _build() -> void:
 	B.box(_flat(Color(0.2, 0.12, 0.25), 0.4), Vector3(0, 0.5, 4), Vector3(7, 1.0, 7))
 	B.quad(Kit.water(Color(0.05, 0.15, 0.3), Color(0.2, 0.5, 0.8), 0.15, 3.0), Vector3(-6, 0.25, 10), Vector3(6, 0.25, 10), Vector3(6, 0.25, -2), Vector3(-6, 0.25, -2))
 	for s in [[Vector3(0, 0.4, 10), Vector3(12.4, 0.8, 0.4)], [Vector3(0, 0.4, -2), Vector3(12.4, 0.8, 0.4)], [Vector3(-6, 0.4, 4), Vector3(0.4, 0.8, 12)], [Vector3(6, 0.4, 4), Vector3(0.4, 0.8, 12)]]: B.box(_flat(Color(0.8, 0.78, 0.75), 0.3), s[0], s[1])
-	var statue = Anim.new(); root.add_child(statue); statue.setup("glenn", 2.3); statue.position = Vector3(0, 1.0, 4); statue.yaw = PI; statue.tick(0.0, null); statue.set_process(false); statue.set_eyes(6.0)
+	statue = Anim.new(); root.add_child(statue); statue.setup("glenn", 2.3); statue.position = Vector3(0, 1.0, 4); statue.yaw = PI; statue.tick(0.0, null); statue.set_process(false); statue.set_eyes(6.0)
 	statue.J.shR.rotation = Vector3(-2.6, 0, 0.3); statue.J.shL.rotation = Vector3(0, 0, -0.5)
 	for p in [Vector3(-3.5, 0.3, 4), Vector3(3.5, 0.3, 4)]: _spot(p + Vector3(0, 0.4, -4), Vector3(0, 5, 4), Color(1, 0.6, 0.9), 12.0, 25.0, 20.0, false)
 	B.box(_flat(Color(0.18, 0.1, 0.22), 0.5), Vector3(0, 7.0, -13.0), Vector3(44, 0.4, 2.0), false)   # balcony ledges
@@ -338,6 +341,7 @@ func _build() -> void:
 	env.ssao_enabled = true; env.ssao_intensity = 2.5; env.ssil_enabled = true; env.ssr_enabled = true; env.ssr_max_steps = 64
 	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.006; env.volumetric_fog_albedo = Color(0.9, 0.9, 0.95); env.volumetric_fog_emission = Color(0.0, 0.0, 0.0); env.volumetric_fog_length = 48.0; env.volumetric_fog_anisotropy = 0.4
 	env.adjustment_enabled = true; env.adjustment_contrast = 1.22; env.adjustment_saturation = 1.4
+	chase_p = _player("chase", true, -80.0); chase_p.play()
 	amb = _player("pz_amb", true, -8.0); heart = _player("heart", true, -80.0); mbox = _player("musicbox", true, -16.0); music = _player("radio_phonk", true, -6.0)
 	flash = SpotLight3D.new(); flash.spot_angle = 26.0; flash.spot_range = 26.0; flash.light_energy = 0.0; flash.shadow_enabled = true; flash.light_color = Color(1, 0.95, 0.85); flash.spot_attenuation = 0.8; flash.light_volumetric_fog_energy = 2.0; add_child(flash)
 	_build_ui()
@@ -415,6 +419,7 @@ func _menu() -> void:
 	lbl_help.text = "WASD move · Shift sprint · C crouch · F flashlight · E interact / hide · Mouse look"
 
 func _start_night(n: int) -> void:
+	if statue: statue.visible = true
 	night = n; t = 0.0; exit_open = false; breath = 100.0; exposed_t = 0.0; fuses_held = 0; battery = 100.0; stamina = 100.0; hidden_in = null; hold_t = 0.0; shadow_t = 35.0
 	mbox.stop(); music.stop(); amb.play(); amb.volume_db = -8.0; tablet.visible = false; cam_up = false; slats.visible = false; lbl_cam.text = ""
 	for tk in tasks:
@@ -435,10 +440,10 @@ func _start_night(n: int) -> void:
 			for p in [Vector3(-38, 0.4, -6), Vector3(36, 0.4, 12), Vector3(-12, 1.6, 30), Vector3(-34, 0.4, -24)]: _add_task("fuse", p)
 			_add_task("generator", Vector3(30, 0.0, 46.5))
 	for k in spec.bots: _spawn_bot(k)
-	var xs = {"glenn": 0.0, "laith": -4.5, "gator": 4.5}
-	for k in xs:
+	var spots = {"glenn": [Vector3(0, 1.2, 34), PI], "laith": [Vector3(38.5, 0, 12), -PI / 2], "gator": [Vector3(-33, 0, 21), PI]}   # stage / party room / prize corner
+	for k in spots:
 		if k in spec.bots: continue
-		var d = Anim.new(); root.add_child(d); d.setup(k, 1.05); d.position = Vector3(xs[k], 1.2, 34); d.yaw = PI; d.set_eyes(1.2); decor.append(d)
+		var d = Anim.new(); root.add_child(d); d.setup(k, 1.05); d.position = spots[k][0]; d.yaw = spots[k][1]; d.set_eyes(1.2); decor.append(d)
 	g.body.process_mode = Node.PROCESS_MODE_DISABLED
 	g.body.global_position = PZ + Vector3(0, 0.2, -26); g.body.velocity = Vector3.ZERO
 	yaw = PI; pitch = 0.0
@@ -501,7 +506,7 @@ func leave(msg := "") -> void:
 	rings.clear()
 	if boss: boss.queue_free(); boss = null
 	if laser: laser.visible = false
-	music.stop(); amb.stop(); mbox.stop(); heart.stop(); ui.visible = false; flash.light_energy = 0.0
+	music.stop(); amb.stop(); mbox.stop(); heart.stop(); chase_p.volume_db = -80.0; ui.visible = false; flash.light_energy = 0.0
 	g.cam.environment = null; g.E.exit_interior(); g.cam.fov = 62
 	g.body.process_mode = Node.PROCESS_MODE_INHERIT
 	g.body.global_position = entrance + Vector3(0, 0.5, 6); g.body.velocity = Vector3.ZERO
@@ -703,6 +708,10 @@ func _roam(dt: float) -> void:
 	heart.volume_db = lerpf(-60.0, 0.0, danger); if not heart.playing: heart.play()
 	heart.pitch_scale = 1.0 + danger * 0.6
 	amb.volume_db = lerpf(-8.0, -16.0, danger)
+	var chasing = false
+	for b in bots:
+		if b.get("state", "") == "chase": chasing = true
+	chase_p.volume_db = lerpf(chase_p.volume_db, -4.0 if chasing else -80.0, dt * (3.0 if chasing else 0.6))
 	lbl_power.text = "FLASHLIGHT  %s %d%%\nSTAMINA     %s" % ["▮".repeat(int(battery / 10.0)), int(battery), "▮".repeat(int(stamina / 10.0))]
 	lbl_time.text = "%s\n%s" % [NIGHTS[night].name.split(" · ")[0], NIGHTS[night].name.split(" · ")[1]]
 	lbl_help.text = "WASD · Shift sprint · C crouch · F flashlight · E interact / hide · Esc menu"
@@ -745,7 +754,8 @@ func _events(dt: float) -> void:
 		get_tree().create_timer(randf_range(0.8, 2.5)).timeout.connect(func(): if is_instance_valid(l) and mode in ["roam", "hide"]: l.light_energy = e0)
 	elif r < 0.6: g.au.sfx("laugh", PZ + NODES.values()[randi() % NODES.size()] + Vector3(0, 2, 0), -6.0, randf_range(0.6, 0.8))
 	elif r < 0.8: g.au.sfx("servo", PZ + NODES.values()[randi() % NODES.size()] + Vector3(0, 2, 0), -4.0, 0.7)
-	else: g.au.sfx("astep", g.cam.global_position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)), -8.0, 0.8)
+	elif r < 0.9: g.au.sfx("astep", g.cam.global_position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)), -8.0, 0.8)
+	else: g.au.sfx("whisper", g.cam.global_position - g.cam.global_transform.basis.z * -1.5, -4.0)
 
 func _task_text() -> void:
 	var lines = []
@@ -799,7 +809,9 @@ func _bot(b, dt: float, pp: Vector3) -> void:
 	if b.kind == "laith" and looked_at: frozen = true
 	if b.kind == "shadow":
 		_shadow(b, dt, pp, in_beam); return
-	if seen: b.state = "chase"; b.last = pp; b.lose = 0.0
+	if seen:
+		if b.state != "chase": g.au.sfx("sting", null, -2.0, randf_range(0.95, 1.05))
+		b.state = "chase"; b.last = pp; b.lose = 0.0
 	elif heard and b.state != "chase": b.state = "search"; b.last = pp; b.search = 0.0
 	match b.state:
 		"chase":
@@ -878,7 +890,7 @@ func _scare(b) -> void:
 	mode = "jumpscare"; scare_bot = b; scare_t = 0.0; cam_up = false; tablet.visible = false; slats.visible = false; flash_on = false
 	lbl_prompt.text = ""; heart.volume_db = -80.0
 	b.n.visible = true
-	g.au.sfx("ascream", null, 6.0); g.au.sfx("scream1", null, 2.0)
+	g.au.sfx("jumpscare", null, 8.0); chase_p.volume_db = -80.0
 
 func _jumpscare(dt: float) -> void:
 	scare_t += dt
@@ -979,9 +991,11 @@ func _start_boss() -> void:
 	lbl_help.text = "Shoot him (RMB aim, LMB fire, 1/2/3 weapons) · SPACE jump the shockwaves & laser · Shift sprint"
 	vign.material.set_shader_parameter("danger", 0.0)
 	boss_bar.visible = true; boss_lbl.visible = true
-	boss = Anim.new(); root.add_child(boss); boss.setup("laith", 3.0); boss.position = Vector3(0, 0, 16); boss.yaw = PI
+	if statue: statue.visible = false
+	boss = HumanS.new(); root.add_child(boss); boss.setup({"robot": "laith", "boss": true, "scale": 3.2}); boss.position = Vector3(0, 0, 16); boss.yaw = PI
 	g.mode = "play"; g.hud.visible = true; g.hud.minimal = false
 	env.ambient_light_energy = 0.3
+	_spot(Vector3(0, 13, 4), Vector3(0, 4, 16), Color(1, 0.2, 0.6), 30.0, 28.0, 30.0, true)
 	g.body.process_mode = Node.PROCESS_MODE_INHERIT; g.body.global_position = PZ + Vector3(0, 0.3, -9); g.body.velocity = Vector3.ZERO
 	g.P.h.hide_model(false); g.P.h.yaw = 0.0; g.cam_yaw = PI; g.cam_pitch = 0.2; g.cam.fov = 62
 	g.P.ammo.rifle = max(g.P.ammo.rifle, 400); g.P.ammo.pistol = max(g.P.ammo.pistol, 120); g.equip("rifle")
@@ -998,7 +1012,7 @@ func _start_boss() -> void:
 func boss_ray(a: Vector3, b: Vector3) -> Dictionary:
 	if mode != "boss": return {}
 	var targets = []
-	if boss: targets.append([boss, 0.55 * boss.scale.x, 2.2 * boss.scale.x])
+	if boss: targets.append([boss, 0.32 * boss.scale.x, 1.85 * boss.scale.x])
 	for m in minions: targets.append([m.n, 0.4, 1.9])
 	var d = (b - a); var L = d.length(); d /= max(L, 0.001)
 	var best = {}; var bt = 1e9
@@ -1020,7 +1034,8 @@ func boss_hit(node, dmg: float) -> void:
 			if phase == 2: g.hud.center("PHASE 2", "Laith-Bot called his Glenn-bots", Color(1, 0.3, 0.4), 2.5); g.hud.say("Laith-Bot", "GLENN-BOTS. SICK EM.")
 			if phase == 3:
 				g.hud.center("PHONK MODE", "", Color(1, 0.1, 0.3), 3.0, true); music.volume_db = 2.0; g.hud.say("Laith-Bot", "TURN IT UPPPP")
-				var tw = create_tween(); tw.tween_property(boss, "scale", Vector3.ONE * 3.6 * 1.06, 1.5); boss.set_eyes(9.0, Color(1, 0, 0.2))
+				var tw = create_tween(); tw.tween_property(boss, "scale", Vector3.ONE * 3.9, 1.5)
+				if boss.core_mat: boss.core_mat.emission = Color(1, 0, 0.1); boss.core_mat.emission_energy_multiplier = 14.0
 	else:
 		for m in minions:
 			if m.n == node:
@@ -1137,7 +1152,7 @@ func _laser() -> void:
 
 func _summon() -> void:
 	for i in 2:
-		var h = Anim.new(); root.add_child(h); h.setup("glenn", 1.0, true)
+		var h = HumanS.new(); root.add_child(h); h.setup({"robot": "glenn", "scale": 1.15})
 		h.position = boss.position + Vector3(randf_range(-6, 6), 0, randf_range(-3, 3)); h.position.y = 0.0
 		minions.append({"n": h, "hp": 140.0, "cd": 1.0})
 	g.au.sfx("laugh", boss.global_position, 2.0)

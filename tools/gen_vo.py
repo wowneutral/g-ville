@@ -1,6 +1,6 @@
 """Voices every spoken line in the game with Kokoro-82M (Apache-2.0, ONNX; runs locally on CPU).
 Files are assets/vo/<md5(text)>.ogg, which audio.gd's voice() looks up.
-Cast: Glenn = am_michael, Laith = am_puck, Narrator = bm_george, Phone guy = am_echo, Laith-Bot = am_fenrir (pitched down, bit-crushed)."""
+Cast: Glenn = am_michael, Laith = am_puck, Narrator = bm_george, Phone guy = am_echo, Laith-Bot = am_puck (Laith, pitched down + bit-crushed)."""
 import re, hashlib, subprocess, os, sys, glob
 import soundfile as sf
 from kokoro_onnx import Kokoro
@@ -17,7 +17,7 @@ block = pz[pz.index('const PHONE'):pz.index('func _phone')]
 lines += [('Phone', t) for t in re.findall(r'"((?:[^"\\]|\\.)+)"', block)]
 VO = {'Glenn': ('am_michael', 1.0, 'equalizer=f=180:t=q:w=1:g=2'), 'Laith': ('am_puck', 1.08, 'equalizer=f=3000:t=q:w=1:g=2'),
       'Narrator': ('bm_george', 0.88, 'asetrate=24000*0.92,aresample=44100,bass=g=5'), 'Phone': ('am_echo', 1.0, 'highpass=f=300,lowpass=f=3400,acrusher=bits=10:mix=0.25,aecho=0.6:0.4:30:0.2'),
-      'Laith-Bot': ('am_fenrir', 0.9, 'asetrate=24000*0.82,aresample=44100,acrusher=bits=8:mix=0.35,aecho=0.8:0.7:45:0.3')}
+      'Laith-Bot': ('am_puck', 0.95, 'asetrate=24000*0.86,aresample=44100,acrusher=bits=8:mix=0.35,aecho=0.8:0.7:45:0.3')}
 k = Kokoro('/opt/kokoro/kokoro-v1.0.onnx', '/opt/kokoro/voices-v1.0.bin')
 n = 0; seen = set()
 for who, text in lines:
