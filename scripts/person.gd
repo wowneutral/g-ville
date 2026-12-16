@@ -172,6 +172,23 @@ func setup(o = {}) -> void:
 			if om is BaseMaterial3D:
 				var bm: BaseMaterial3D = om.duplicate(); bm.albedo_color = Color(hcol.r * 1.8 + 0.02, hcol.g * 1.8 + 0.02, hcol.b * 1.8 + 0.02); mi.material_override = bm
 	if cop: _cop_cap()
+	elif who == "" and o.get("monster", "") == "":
+		# Gainesville is a college town: backpacks, caps
+		var R = func(n): return skel.get_bone_global_rest(skel.find_bone(n))
+		if randf() < 0.32:
+			var bm = StandardMaterial3D.new(); bm.albedo_color = [Color(0.1, 0.12, 0.2), Color(0.12, 0.12, 0.12), Color(0.55, 0.12, 0.1), Color(0.15, 0.35, 0.2), Color(0.85, 0.45, 0.1), Color(0.1, 0.2, 0.55)][randi() % 6]; bm.roughness = 0.8
+			var bp = MeshInstance3D.new(); var bx = BoxMesh.new(); bx.size = Vector3(0.3, 0.4, 0.16); bp.mesh = bx; bp.material_override = bm
+			_attach("spine_03", bp, Transform3D(Basis(), R.call("spine_03").origin + Vector3(0, -0.05, -0.19)))
+			for sx in [-1.0, 1.0]:
+				var st = MeshInstance3D.new(); var sb = BoxMesh.new(); sb.size = Vector3(0.04, 0.34, 0.03); st.mesh = sb; st.material_override = bm
+				_attach("spine_03", st, Transform3D(Basis(Vector3.RIGHT, 0.15), R.call("spine_03").origin + Vector3(sx * 0.1, 0.0, 0.11)))
+		if not female and hs != "hair-long" and randf() < 0.16:
+			var cm = StandardMaterial3D.new(); cm.albedo_color = [Color(0.95, 0.45, 0.1), Color(0.08, 0.2, 0.55), Color(0.1, 0.1, 0.1), Color(0.9, 0.9, 0.9)][randi() % 4]; cm.roughness = 0.8
+			var hb = R.call("Head").origin
+			var cap = MeshInstance3D.new(); var sm = SphereMesh.new(); sm.radius = 0.112; sm.height = 0.112; sm.is_hemisphere = true; cap.mesh = sm; cap.material_override = cm
+			_head_attach(cap, Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, hb.y + 0.15, -0.005)))
+			var brim = MeshInstance3D.new(); var bb = BoxMesh.new(); bb.size = Vector3(0.17, 0.012, 0.1); brim.mesh = bb; brim.material_override = cm
+			_head_attach(brim, Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, hb.y + 0.145, 0.12)))
 	# photo faces for the two leads
 	if who != "": _photo_face(out.face, skin)
 	_build_tree()
