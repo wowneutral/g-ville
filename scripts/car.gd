@@ -3,12 +3,12 @@ extends RigidBody3D
 
 const SPECS = {
 	"sports": {"m": 1350.0, "eng": 11500.0, "top": 72.0, "grip": 1.35, "L": 2.62, "W": 1.66, "len": 4.53, "rad": 0.34, "h": 1.2, "awd": false},
-	"sedan": {"m": 1500.0, "eng": 6200.0, "top": 50.0, "grip": 1.1, "L": 2.75, "W": 1.58, "len": 4.75, "rad": 0.35, "h": 1.45},
-	"hatch": {"m": 1200.0, "eng": 5000.0, "top": 46.0, "grip": 1.05, "L": 2.5, "W": 1.52, "len": 4.05, "rad": 0.33, "h": 1.5},
-	"suv": {"m": 2100.0, "eng": 8200.0, "top": 48.0, "grip": 1.0, "L": 2.9, "W": 1.7, "len": 4.9, "rad": 0.4, "h": 1.85, "awd": true},
-	"pickup": {"m": 2200.0, "eng": 8600.0, "top": 50.0, "grip": 1.0, "L": 3.25, "W": 1.72, "len": 5.4, "rad": 0.41, "h": 1.9},
-	"police": {"m": 1650.0, "eng": 9200.0, "top": 66.0, "grip": 1.25, "L": 2.85, "W": 1.62, "len": 5.0, "rad": 0.36, "h": 1.5},
-	"taxi": {"m": 1500.0, "eng": 6200.0, "top": 50.0, "grip": 1.1, "L": 2.75, "W": 1.58, "len": 4.75, "rad": 0.35, "h": 1.45},
+	"sedan": {"m": 1500.0, "eng": 8600.0, "top": 50.0, "grip": 1.1, "L": 2.75, "W": 1.58, "len": 4.75, "rad": 0.35, "h": 1.45},
+	"hatch": {"m": 1200.0, "eng": 7200.0, "top": 46.0, "grip": 1.05, "L": 2.5, "W": 1.52, "len": 4.05, "rad": 0.33, "h": 1.5},
+	"suv": {"m": 2100.0, "eng": 11000.0, "top": 48.0, "grip": 1.0, "L": 2.9, "W": 1.7, "len": 4.9, "rad": 0.4, "h": 1.85, "awd": true},
+	"pickup": {"m": 2200.0, "eng": 11200.0, "top": 50.0, "grip": 1.0, "L": 3.25, "W": 1.72, "len": 5.4, "rad": 0.41, "h": 1.9},
+	"police": {"m": 1650.0, "eng": 11800.0, "top": 66.0, "grip": 1.25, "L": 2.85, "W": 1.62, "len": 5.0, "rad": 0.36, "h": 1.5},
+	"taxi": {"m": 1500.0, "eng": 8600.0, "top": 50.0, "grip": 1.1, "L": 2.75, "W": 1.58, "len": 4.75, "rad": 0.35, "h": 1.45},
 	"bus": {"m": 9000.0, "eng": 22000.0, "top": 28.0, "grip": 0.95, "L": 6.5, "W": 2.2, "len": 11.5, "rad": 0.5, "h": 3.1},
 	"armored": {"m": 6000.0, "eng": 17000.0, "top": 38.0, "grip": 1.0, "L": 4.0, "W": 2.0, "len": 6.4, "rad": 0.48, "h": 2.7},
 }
@@ -60,6 +60,7 @@ static var _mat_cache = {}
 
 func setup(t: String, col = null) -> void:
 	type = t; S = SPECS[t]
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # smooth motion at any frame rate
 	mass = S.m; continuous_cd = true
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, 0.28, 0.05)
 	can_sleep = false; contact_monitor = false
@@ -91,10 +92,21 @@ func setup(t: String, col = null) -> void:
 			var n = body_root.find_child(nm, true, false)
 			w.node = n
 			if n: w.base = n.transform
-		var wn = []
-		for w in wheels:
-			if w.node: wn.append(w.node); _merge_into(w.node, [], 160.0, true)
-		_merge_into(body_root, wn, 500.0)
+		if not _fcache.has("body"):
+			var wn = []
+			for w in wheels:
+				if w.node: wn.append(w.node); _merge_into(w.node, [], 160.0, true)
+			var bm = _merge_into(body_root, wn, 500.0)
+			_fcache.body = bm.mesh; _fcache.paint = []
+			for si in bm.mesh.get_surface_count():
+				if bm.mesh.surface_get_material(si) == paint_mat: _fcache.paint.append(si)
+			_fcache.root_xf = body_root.transform; _fcache.wheels = {}
+			for w in wheels:
+				if w.node:
+					var mi = null
+					for ch in w.node.get_children():
+						if ch is MeshInstance3D: mi = ch
+					_fcache.wheels[w.node.name] = [w.node.transform, mi.mesh if mi else null, mi.transform if mi else Transform3D()]
 	_lights()
 	if t != "sports": _merge_lights()
 
@@ -160,14 +172,27 @@ static func _shared(key: String) -> StandardMaterial3D:
 	if _mat_cache.has(key): return _mat_cache[key]
 	var m = StandardMaterial3D.new()
 	match key:
-		"glass": m.albedo_color = Color(0.02, 0.025, 0.03); m.metallic = 0.2; m.roughness = 0.03; m.specular = 1.0
+		"glass": m.albedo_color = Color(0.03, 0.045, 0.055, 0.5); m.metallic = 0.3; m.roughness = 0.02; m.specular = 1.0; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"tire": m.albedo_color = Color(0.035, 0.035, 0.035); m.roughness = 0.85
 		"rim": m.albedo_color = Color(0.75, 0.76, 0.78); m.metallic = 0.95; m.roughness = 0.22
 		"trim": m.albedo_color = Color(0.03, 0.03, 0.035); m.roughness = 0.55; m.metallic = 0.2
 		"chrome": m.albedo_color = Color(0.9, 0.9, 0.9); m.metallic = 1.0; m.roughness = 0.08
 	_mat_cache[key] = m; return m
 
+static var _fcache = {}
 func _build_ferrari() -> void:
+	paint_mat = _paint(color)
+	if _fcache.has("body"):
+		# instant path: reuse the merged body + wheels from the first sports car, only the paint differs
+		body_root = Node3D.new(); visual.add_child(body_root); body_root.transform = _fcache.root_xf
+		var bm = MeshInstance3D.new(); bm.mesh = _fcache.body; bm.visibility_range_end = 500.0; body_root.add_child(bm)
+		for si in _fcache.paint: bm.set_surface_override_material(si, paint_mat)
+		for nm in _fcache.wheels:
+			var wd = _fcache.wheels[nm]
+			var n = Node3D.new(); n.name = nm; n.transform = wd[0]; body_root.add_child(n)
+			if wd[1]:
+				var wm = MeshInstance3D.new(); wm.mesh = wd[1]; wm.transform = wd[2]; wm.visibility_range_end = 160.0; n.add_child(wm)
+		return
 	if _ferrari == null: _ferrari = load("res://assets/car.glb")
 	body_root = _ferrari.instantiate(); visual.add_child(body_root)
 	paint_mat = _paint(color)

@@ -68,6 +68,9 @@ func build() -> void:
 	M.bark = _std(Color(0.28, 0.22, 0.17), 0.95, 0.0); M.bark.normal_enabled = true; M.bark.normal_texture = noise_nrm; M.bark.uv1_scale = Vector3(1, 4, 1)
 	M.palmbark = _std(Color(0.42, 0.36, 0.28), 0.95, 0.0); M.palmbark.normal_enabled = true; M.palmbark.normal_texture = noise_nrm; M.palmbark.uv1_scale = Vector3(2, 10, 1)
 	M.shingle = _std(Color(0.3, 0.27, 0.26), 0.9, 0.0); M.shingle.normal_enabled = true; M.shingle.normal_texture = noise_nrm; M.shingle.uv1_triplanar = true; M.shingle.uv1_scale = Vector3(0.5, 2, 0.5)
+	if ResourceLoader.exists("res://tex/pbr/RoofingTiles013A/albedo.jpg"):
+		M.shingle.albedo_texture = load("res://tex/pbr/RoofingTiles013A/albedo.jpg"); M.shingle.normal_texture = load("res://tex/pbr/RoofingTiles013A/normal.jpg"); M.shingle.normal_scale = 0.8
+		M.shingle.albedo_color = Color(1.35, 1.25, 1.2); M.shingle.uv1_scale = Vector3(0.3, 0.3, 0.3); M.shingle.roughness = 0.85
 	M.white = _std(Color(0.93, 0.91, 0.86), 0.7, 0.0)
 	M.brick = _std(Color(1, 1, 1), 0.9, 0.0); M.brick.albedo_texture = load("res://tex/brick_albedo.jpg"); M.brick.normal_enabled = true; M.brick.normal_texture = load("res://tex/brick_normal.jpg"); M.brick.uv1_triplanar = true; M.brick.uv1_scale = Vector3(0.4, 0.4, 0.4); M.brick.albedo_color = Color(1.25, 0.95, 0.85)
 	body_static = StaticBody3D.new(); body_static.name = "Static"

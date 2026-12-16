@@ -10,11 +10,11 @@ varying vec3 wpos;
 
 void vertex() { wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float h21(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 
 void fragment() {
 	int style = int(COLOR.a * 10.0 + 0.5);
-	float seed = UV2.x, bh = UV2.y;
+	float seed = floor(UV2.x * 512.0 + 0.5) / 512.0, bh = UV2.y;   // quantised: interpolated constants aren't bit-exact and the hash amplifies that
 	vec3 wall = COLOR.rgb;
 	float n = texture(noise_tex, wpos.xz * 0.05 + wpos.y * 0.03).r;
 	if (wnrm.y > 0.6) { // roof
@@ -49,8 +49,12 @@ void fragment() {
 			base = texture(brick_albedo, buv).rgb * wall * 1.7;
 			nm = texture(brick_normal, buv).rgb;
 		} else if (style == 8) {
-			float sid = fract(UV.y * 5.0);
-			base = wall * (0.88 + 0.12 * smoothstep(0.0, 0.15, sid));
+			// lap siding: 18 cm boards, each with a shadowed lower lip and slight per-board tint
+			float bw = 0.18; float sid = fract(UV.y / bw); float board = floor(UV.y / bw);
+			float lip = smoothstep(0.0, 0.18, sid);
+			base = wall * (0.8 + 0.2 * lip) * (0.96 + 0.06 * h21(vec2(board, seed)));
+			base *= 0.94 + 0.08 * texture(noise_tex, vec2(UV.x * 0.08, UV.y * 0.5) + seed).r;
+			nm = normalize(vec3(0.5, 0.5 + (1.0 - lip) * 0.45, 1.0));
 		} else {
 			base = wall * (0.82 + 0.3 * n);
 			if (glass) base = wall * 0.55;
@@ -59,10 +63,34 @@ void fragment() {
 		float sill = (1.0 - step(0.06, abs(f.y - wy0 + 0.03))) * step(wx0 - 0.05, f.x) * step(f.x, wx1 + 0.05);
 		if (!glass && style != 8) base *= 1.0 - 0.25 * sill;
 		if (glass) base *= 1.0 - 0.5 * (1.0 - step(0.04, f.y));
-		// dirt at the bottom, darker near ground
+		// dirt at the bottom, darker near ground; contact shadow under the eaves
 		base *= mix(0.72, 1.0, smoothstep(0.0, 2.5, UV.y));
+		base *= mix(0.55, 1.0, smoothstep(0.0, 0.5, bh - UV.y));
+		if (style == 8 && UV.y < 0.45) base = vec3(0.5, 0.49, 0.47) * (0.8 + 0.3 * n);   // slab foundation
 		if (UV.y < 0.7 && style != 8) base = vec3(0.32, 0.31, 0.3) * (0.8 + 0.3 * n); // stone plinth
-		if (win > 0.5) {
+		// window trim (frame) and mullions
+		float fx = min(f.x - wx0, wx1 - f.x) * cw, fy = min(f.y - wy0, wy1 - f.y) * ch;
+		float frame = (win > 0.5 && !glass && min(fx, fy) < 0.07) ? 1.0 : 0.0;
+		float trim = (!glass && win < 0.5 && f.x > wx0 - 0.035 && f.x < wx1 + 0.035 && f.y > wy0 - 0.03 && f.y < wy1 + 0.03 && cell.y >= 0.0 && UV.y < bh - 1.2) ? 1.0 : 0.0;
+		float mull = (win > 0.5 && !glass && !ground && (abs(f.x - (wx0 + wx1) * 0.5) * cw < 0.025 || abs(f.y - (wy0 + wy1) * 0.5) * ch < 0.025)) ? 1.0 : 0.0;
+		// a front door on the ground floor of houses & small buildings
+		bool door = false;
+		if (!glass && (style == 8 || style == 4 || style == 5) && id.y < 0.5 && r < 0.2) {
+			float dx = abs(f.x - 0.5) * cw;
+			trim = 0.0; frame = 0.0; mull = 0.0;
+			if (dx < 0.48 && UV.y < 2.2) door = true;
+			if (dx < 0.56 && UV.y < 2.3 && !door) trim = 1.0;
+			win = 0.0;
+		}
+		if (door) {
+			vec3 dc = seed < 0.3 ? vec3(0.45, 0.08, 0.06) : (seed < 0.6 ? vec3(0.12, 0.16, 0.24) : vec3(0.32, 0.22, 0.13));
+			float panel = step(0.08, abs(fract((UV.y) / 0.7) - 0.5)) * 0.15;
+			ALBEDO = dc * (0.8 + panel); ROUGHNESS = 0.5;
+			EMISSION = vec3(1.0, 0.75, 0.45) * night * 0.3 * step(1.9, UV.y);
+		} else if (frame + mull + trim > 0.5) {
+			ALBEDO = style == 8 || style >= 4 ? vec3(0.9, 0.89, 0.85) : wall * 0.7;
+			ROUGHNESS = 0.6;
+		} else if (win > 0.5) {
 			float lit = step(0.5, r) * night * (glass ? 0.8 : 1.0);
 			vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), step(0.85, r));
 			float blind = step(0.75, fract(r * 7.3)) * step(f.y, mix(wy0, wy1, 0.55 + 0.4 * fract(r * 3.1)));
@@ -72,7 +100,7 @@ void fragment() {
 			METALLIC = glass ? 0.7 : 0.15;
 			ROUGHNESS = glass ? 0.03 : 0.08;
 			SPECULAR = 0.6;
-			EMISSION = warm * lit * (1.6 + 1.6 * fract(r * 5.7)) * (1.0 - blind * 0.5) + (ground ? vec3(1.0, 0.85, 0.6) * night * 1.2 : vec3(0.0));
+			EMISSION = warm * lit * (0.7 + 0.7 * fract(r * 5.7)) * (1.0 - blind * 0.5) + (ground ? vec3(1.0, 0.85, 0.6) * night * 1.2 : vec3(0.0));
 		} else {
 			if (glass) base = vec3(0.12, 0.13, 0.14);
 			ALBEDO = base;

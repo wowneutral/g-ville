@@ -74,12 +74,12 @@ func setup(world, envc, h, a, aictl, missions) -> void:
 	var al = AudioListener3D.new(); cam.add_child(al); al.make_current()
 	fx_root = Node3D.new(); add_child(fx_root)
 	_make_fx()
-	body = CharacterBody3D.new(); body.name = "PlayerBody"; add_child(body)
+	body = CharacterBody3D.new(); body.name = "PlayerBody"; add_child(body); body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	var cs = CollisionShape3D.new(); var cap = CapsuleShape3D.new(); cap.radius = 0.32; cap.height = 1.8; cs.shape = cap; cs.position.y = 0.9; body.add_child(cs)
 	body.floor_snap_length = 0.4; body.floor_max_angle = deg_to_rad(50)
 	for who in ["glenn", "laith"]:
 		var hm = HumanS.new(); add_child(hm)
-		hm.setup({"who": who, "scale": 1.02 if who == "laith" else 0.99})
+		hm.setup({"who": who, "scale": 1.02 if who == "laith" else 0.99}); hm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 		CH[who] = {"h": hm, "pos": Vector3.ZERO, "yaw": 0.0, "car": null, "hp": 100.0}
 	CH.glenn.pos = W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome") + Vector3(4, 0.2, 10); CH.glenn.yaw = PI
 	CH.laith.pos = W.sidewalk(spot("plaza") + Vector3(4, 0, 14)) if W.OSM else Vector3(250, 0.2, 55); CH.laith.yaw = 0.0
@@ -139,12 +139,12 @@ func set_player(who: String) -> void:
 	P.who = who; var c = CH[who]
 	P.h = c.h; P.hp = c.hp; P.car = c.car
 	if P.car:
-		P.h.hide_model(true); body.process_mode = Node.PROCESS_MODE_DISABLED; body.global_position = P.car.global_position + Vector3(0, -10, 0)
+		P.h.sit_in(P.car); body.process_mode = Node.PROCESS_MODE_DISABLED; body.global_position = P.car.global_position + Vector3(0, -10, 0); body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 		P.car.driver = who; P.car.npc = false; P.car.ai = null
 		P.car.add_headlights()
 	else:
 		body.process_mode = Node.PROCESS_MODE_INHERIT
-		body.global_position = c.pos; P.h.hide_model(false)
+		body.global_position = c.pos; P.h.hide_model(false); body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 	cam_yaw = (P.car.heading() if P.car else c.yaw) + PI
 
 func store_char() -> void:
@@ -315,7 +315,7 @@ func _foot(dt: float) -> void:
 		if Input.is_action_just_pressed("jump") and h.down_t <= 0.0: v.y = 5.2
 	else: v.y -= 15.0 * dt
 	body.velocity = v; body.move_and_slide()
-	if body.global_position.y < -5 and body.global_position.y > -300: body.global_position = (W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome")) + Vector3(0, 1, 0)
+	if body.global_position.y < -5 and body.global_position.y > -300: body.global_position = (W.sidewalk(spot("glennHome")) if W.OSM else spot("glennHome")) + Vector3(0, 1, 0); body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 	h.global_position = body.global_position; h.speed = Vector2(body.velocity.x, body.velocity.z).length()
 	if W.in_water(body.global_position.x, body.global_position.z):
 		body.global_position += -facing * 0.5; hud.help("Glenn can't swim. Nobody in Gainesville swims in Lake Alice (alligators).", 2.0)
@@ -405,11 +405,13 @@ func spawn_car(type: String, pos: Vector3, yaw: float, col = null) -> Node:
 	c.setup(type, col)
 	add_child(c)
 	c.global_transform = Transform3D(Basis(Vector3.UP, yaw + PI), pos + Vector3(0, 0.25, 0))  # yaw: heading angle, forward = (sin, cos)
+	c.reset_physics_interpolation()
 	c.game = self
 	cars.append(c)
 	return c
 
 func remove_car(c) -> void:
+	if OS.get_environment("DBGRM") != "": print("remove_car ", c.type, " ", get_stack())
 	cars.erase(c)
 	if c == P.car: return
 	c.queue_free()
@@ -430,10 +432,10 @@ func toggle_car() -> void:
 		var p: Vector3 = c.global_position + side
 		if W.solid_at(p): p = c.global_position - side
 		body.process_mode = Node.PROCESS_MODE_INHERIT
-		body.global_position = Vector3(p.x, c.global_position.y + 0.3, p.z); body.velocity = Vector3.ZERO
+		body.global_position = Vector3(p.x, c.global_position.y + 0.3, p.z); body.velocity = Vector3.ZERO; body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 		c.throttle = 0; c.brake = 0.4; c.handbrake = true; c.steer_in = 0
 		c.driver = null; c.remove_headlights()
-		P.h.hide_model(false); P.h.yaw = c.heading(); P.car = null
+		P.h.sit_in(null); P.h.hide_model(false); P.h.yaw = c.heading(); P.car = null
 		au.sfx("door", c.global_position); au.set_radio(false)
 		hud.show_speed(false)
 		cam_yaw = P.h.yaw + PI
@@ -448,7 +450,7 @@ func toggle_car() -> void:
 			return
 		ai.release_car(c)
 		c.npc = false; c.driver = P.who; c.handbrake = false; c.brake = 0.0
-		P.car = c; P.h.hide_model(true); body.process_mode = Node.PROCESS_MODE_DISABLED; aiming = false; P.h.aim = false
+		P.car = c; P.h.sit_in(c); body.process_mode = Node.PROCESS_MODE_DISABLED; aiming = false; P.h.aim = false
 		c.add_headlights(); c.set_night(E.night_amount())
 		au.sfx("door", c.global_position)
 		cam_yaw = c.heading() + PI
@@ -546,7 +548,7 @@ func _respawn() -> void:
 	if P.car:
 		P.car.driver = null; P.car.remove_headlights(); P.car = null
 	body.process_mode = Node.PROCESS_MODE_INHERIT
-	body.global_position = at + Vector3(0, 0.3, 0); body.velocity = Vector3.ZERO
+	body.global_position = at + Vector3(0, 0.3, 0); body.velocity = Vector3.ZERO; body.reset_physics_interpolation(); P.h.reset_physics_interpolation()
 	P.h.hide_model(false); P.h.down_t = 0.0
 	P.hp = 100.0; P.armor = 0.0
 	var fee = min(P.money, 100 + P.money / 20)
@@ -581,7 +583,7 @@ func _update_camera(dt: float) -> void:
 	var target: Vector3; var dist: float; var height: float
 	if P.car:
 		var c = P.car
-		target = c.global_position + Vector3(0, 1.3 + c.S.h * 0.35, 0)
+		target = c.get_global_transform_interpolated().origin + Vector3(0, 1.3 + c.S.h * 0.35, 0)
 		var spd: float = abs(c.speed)
 		dist = 6.2 + c.S.len * 0.35 + spd * 0.05
 		if mouse_idle > 1.0 and spd > 2.0:
@@ -594,7 +596,7 @@ func _update_camera(dt: float) -> void:
 		if Input.is_action_pressed("look_back"): cam_yaw = c.heading()
 		cam.fov = lerpf(cam.fov, 62.0 + clampf(spd - 12.0, 0.0, 40.0) * 0.45, dt * 3.0)
 	else:
-		target = body.global_position + Vector3(0, 1.55, 0)
+		target = body.get_global_transform_interpolated().origin + Vector3(0, 1.55, 0)
 		dist = 3.6 if not Input.is_action_pressed("sprint") else 4.0
 		if aiming: dist = 2.0
 		if mouse_idle > 2.5 and foot_speed > 2.0 and not aiming:
@@ -613,7 +615,9 @@ func _update_camera(dt: float) -> void:
 	want.y = max(want.y, target.y - 1.1)
 	var k = clampf(dt * (14.0 if P.car else 18.0), 0.0, 1.0)
 	cam.global_position = cam.global_position.lerp(want, k) if cam.global_position.distance_to(want) < 30.0 else want
-	cam.look_at(target + shoulder * 0.9 + (Vector3(sin(P.car.heading()), 0, cos(P.car.heading())) * 2.0 if P.car else Vector3.ZERO))
+	var ch = 0.0
+	if P.car: var cf = -P.car.get_global_transform_interpolated().basis.z; ch = atan2(cf.x, cf.z)
+	cam.look_at(target + shoulder * 0.9 + (Vector3(sin(ch), 0, cos(ch)) * 2.0 if P.car else Vector3.ZERO))
 	if shake > 0.0:
 		cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.03
 		shake = max(0.0, shake - dt * 1.6)

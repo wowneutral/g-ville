@@ -156,7 +156,7 @@ func setup(o = {}) -> void:
 	if who != "": _photo_face(out.face, skin)
 	_build_tree()
 	_build_guns()
-	scale = Vector3.ONE * o.get("scale", randf_range(0.95, 1.04) * (0.97 if female else 1.0))
+	_scl = o.get("scale", randf_range(0.95, 1.04) * (0.97 if female else 1.0)); scale = Vector3.ONE * _scl
 	if o.has("robot") or o.get("boss", false): push_warning("person.gd does not do robots; use human.gd")
 
 func _add_hair(name: String, col: Color) -> void:
@@ -303,6 +303,22 @@ func set_driving(on: bool) -> void:
 	driving = on
 	tree.set("parameters/state/transition_request", "drive" if on else "alive")
 
+var seat_car: Node3D
+var seat_xf = Transform3D()
+const SEAT_Y = {"sports": -0.02, "sedan": 0.08, "taxi": 0.08, "police": 0.08, "hatch": 0.12, "suv": 0.32, "pickup": 0.34, "bus": 0.85, "armored": 0.75}
+func sit_in(car) -> void:
+	# visible driver: seated with the Driving clip, glued to the car's (interpolated) transform
+	seat_car = car
+	if car == null:
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT if kind == "npc" or kind == "cop" else Node.PHYSICS_INTERPOLATION_MODE_ON
+		set_driving(false); return
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var S: Dictionary = car.S
+	var z = 0.34 if car.type != "bus" else -S.len * 0.5 + 1.5
+	seat_xf = Transform3D(Basis(Vector3.UP, PI), Vector3(-S.W * 0.22, SEAT_Y.get(car.type, 0.1), z))
+	_hidden = false; visible = true
+	set_driving(true)
+
 func _one_shot(name: String, spd = 1.0) -> void:
 	_act_anim.animation = ("ual1/" if _lib1.has_animation(name) else "ual2/") + name
 	tree.set("parameters/act/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
@@ -314,8 +330,11 @@ var _act_speed = 1.0
 func tick(dt: float, cam_pos: Vector3) -> void:
 	var d2 = global_position.distance_squared_to(cam_pos)
 	visible = not _hidden and d2 < 170.0 * 170.0
+	if seat_car and is_instance_valid(seat_car):
+		global_transform = seat_car.get_global_transform_interpolated() * seat_xf
+		scale = Vector3.ONE * _scl
 	if not visible: return
-	rotation.y = yaw
+	if seat_car == null: rotation.y = yaw
 	# far people animate at a lower rate (cheap crowds)
 	var far = d2 > 55.0 * 55.0
 	_acc += dt
@@ -343,3 +362,4 @@ func tick(dt: float, cam_pos: Vector3) -> void:
 		_flash = max(0.0, _flash - adt * 5.0); body_mi.set_instance_shader_parameter("flash", _flash * 0.35)
 	tree.advance(adt * (_act_speed if bool(tree.get("parameters/act/active")) else 1.0))
 var _acc = 0.0
+var _scl = 1.0

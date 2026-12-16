@@ -11,6 +11,7 @@ const SHOTS = "/tmp/claude-0/-home-claude/2ab8cafc-6f9d-5af2-b9c6-12af3aaef620/s
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # only cars + the player opt in (they move in physics)
 	# loading screen first, so the window draws and responds while Gainesville is built
 	var load_ui = CanvasLayer.new(); load_ui.layer = 100; add_child(load_ui)
 	var bg = ColorRect.new(); bg.color = Color(0.03, 0.03, 0.04); bg.set_anchors_preset(Control.PRESET_FULL_RECT); load_ui.add_child(bg)
@@ -36,6 +37,7 @@ func _ready() -> void:
 	game.br = preload("res://scripts/backrooms.gd").new(); add_child(game.br); game.br.setup(game)
 	game.pz = preload("res://scripts/pizzaplex.gd").new(); add_child(game.pz); game.pz.setup(game)
 	envc.apply_quality(int(game.save.quality))
+	var warm = preload("res://scripts/car.gd").new(); add_child(warm); warm.setup("sports"); warm.queue_free()   # cache the sports car mesh behind the loading screen
 	au.vol_master = float(game.save.vol); au.vol_music = float(game.save.music); au.apply_volume()
 	hud.show_title(true)
 	ai.populate(true)
@@ -63,6 +65,20 @@ func _test(kind: String) -> void:
 	game.start_game(true)
 	envc.sky.current_time = float(OS.get_environment("HOUR")) if OS.get_environment("HOUR") != "" else 17.2
 	var nf = int(OS.get_environment("NF")) if OS.get_environment("NF") != "" else 10
+	if kind == "house":
+		# close look at real buildings near the start
+		var p0 = game.body.global_position; var shots = 0
+		var want = OS.get_environment("STYLE") if OS.get_environment("STYLE") != "" else "house"
+		for b in world.D.bldp:
+			if b.s != want: continue
+			var o = b.o; var c = Vector3(float(o[0]), 0, float(o[1]))
+			if c.distance_to(p0) > 400.0: continue
+			var dir = Basis(Vector3.UP, float(o[4])) * Vector3(0, 0, 1)
+			var campos = c + dir * (float(o[3]) * 0.5 + 9.0) + Basis(Vector3.UP, float(o[4])) * Vector3(4, 0, 0) + Vector3(0, 2.2, 0)
+			game.mode = "cutscene"; game.cam.global_position = campos; game.cam.look_at(c + Vector3(0, 2.0, 0))
+			await _frames(nf); await _shot("house%d" % shots); shots += 1
+			if shots >= 2: break
+		get_tree().quit(); return
 	if kind == "perf":
 		envc.apply_quality(int(OS.get_environment("Q")) if OS.get_environment("Q") != "" else 1)
 		if OS.get_environment("DUMP") != "":
@@ -93,12 +109,16 @@ func _test(kind: String) -> void:
 		for spot in ["start", "plaza", "uf", "midtown"]:
 			if spot != "start" and world.spot.has(spot): game.body.global_position = world.sidewalk(Vector3(float(world.spot[spot][0]), 0, float(world.spot[spot][1]))) + Vector3(0, 1, 0)
 			await _frames(30)
-			var dc = 0.0; var ob = 0.0; var pr = 0.0; var pt = 0.0; var ph = 0.0; var n = 40
+			var dc = 0.0; var ob = 0.0; var pr = 0.0; var pt = 0.0; var ph = 0.0; var n = 120
+			var fts = []; var tl = Time.get_ticks_usec()
+			if OS.get_environment("WALK") != "": Input.action_press("fwd"); Input.action_press("sprint")
 			for i in n:
 				await get_tree().process_frame
+				var tn = Time.get_ticks_usec(); fts.append((tn - tl) / 1000.0); tl = tn
 				dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME); ob += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME); pr += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 				pt += Performance.get_monitor(Performance.TIME_PROCESS); ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
-			print("PERF %s draws %d objects %d prims %dk process %.1fms physics %.1fms fps %d" % [spot, dc / n, ob / n, pr / n / 1000, pt / n * 1000, ph / n * 1000, Engine.get_frames_per_second()])
+			fts.sort()
+			print("PERF %s draws %d objects %d prims %dk  frame med %.1fms p95 %.1fms max %.1fms" % [spot, dc / n, ob / n, pr / n / 1000, fts[n / 2], fts[int(n * 0.95)], fts[n - 1]])
 			if OS.get_environment("SHOT") != "": await _shot("perf_" + spot)
 		get_tree().quit(); return
 	if kind == "foot":
@@ -129,6 +149,60 @@ func _test(kind: String) -> void:
 			await get_tree().physics_frame
 			if i % 30 == 29: print("t=", (i + 1) / 60.0, " v=", snappedf(c.speed, 0.1), " g=", c.grounded, " y=", snappedf(c.global_position.y, 0.01), " up=", snappedf(c.global_transform.basis.y.y, 0.02), " pitch=", snappedf(c.rotation.x, 0.01), " comps=", c.wheels.map(func(w): return snappedf(w.comp, 0.02)), " av=", c.angular_velocity.snappedf(0.01))
 		Input.action_release("fwd")
+	elif kind == "dyn":
+		# vehicle dynamics metrics on open ground past the edge of town
+		ai.TRAFFIC_N = 0; ai.PED_N = 0
+		var base = Vector3(0, -499.4, 0)
+		var fb = StaticBody3D.new(); var fcs = CollisionShape3D.new(); var fbx = BoxShape3D.new(); fbx.size = Vector3(6000, 1, 6000); fcs.shape = fbx; fb.add_child(fcs); add_child(fb); fb.global_position = Vector3(0, -500.5, 0)
+		game.body.global_position = base + Vector3(-60, 1, 0); ai.frozen = true; ai.process_mode = Node.PROCESS_MODE_DISABLED
+		for tp in (OS.get_environment("CT").split(",") if OS.get_environment("CT") != "" else ["sports", "sedan", "suv"]):
+			var res = []
+			# 1) launch + top speed
+			var c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null
+			for i in 30: await get_tree().physics_frame
+			var t100 = -1.0; var t = 0.0
+			print("dyn start ", tp, " pos ", c.global_position, " fps ", Engine.get_frames_per_second())
+			c.throttle = 1.0
+			for i in 60 * 25:
+				await get_tree().physics_frame; t += 1.0 / 60.0
+				c.throttle = 1.0; c.brake = 0.0; c.steer_in = 0.0; game.body.global_position = c.global_position + Vector3(8, 1, 0)
+				if t100 < 0 and c.speed > 27.78: t100 = t
+				if i % 300 == 0: print("  t ", t, " v ", c.speed, " y ", c.global_position.y)
+			res.append("0-100 %.1fs top %.0f km/h" % [t100, c.speed * 3.6])
+			game.remove_car(c)
+			# 2) braking 100->0
+			c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null
+			for i in 20: await get_tree().physics_frame
+			c.linear_velocity = -c.global_transform.basis.z * 27.78
+			var p0 = c.global_position; var bt = 0.0
+			for i in 600:
+				await get_tree().physics_frame; c.throttle = 0.0; c.brake = 1.0; bt += 1.0 / 60.0; game.body.global_position = c.global_position + Vector3(8, 1, 0)
+				if c.speed < 0.3: break
+			res.append("brake 100-0 %.1fm %.1fs" % [p0.distance_to(c.global_position), bt])
+			game.remove_car(c)
+			# 3) steady full-lock turn at 50 km/h and lane change at 110 km/h
+			for test in [[13.9, "turn"], [30.5, "lane"]]:
+				c = game.spawn_car(tp, base, 0.0); c.driver = null; c.npc = false; c.ai = null
+				for i in 20: await get_tree().physics_frame
+				c.linear_velocity = -c.global_transform.basis.z * test[0]
+				var maxslip = 0.0; var spun = false; var yawr = 0.0; var h0 = c.heading()
+				for i in 240:
+					await get_tree().physics_frame
+					var v: Vector3 = c.linear_velocity; var f = -c.global_transform.basis.z
+					var slip = rad_to_deg(abs(f.signed_angle_to(Vector3(v.x, 0, v.z), Vector3.UP))) if v.length() > 3 else 0.0
+					maxslip = max(maxslip, slip)
+					if slip > 60: spun = true
+					var target_v = test[0]; game.body.global_position = c.global_position + Vector3(8, 1, 0)
+					c.throttle = clampf((target_v - c.speed) * 0.5, 0.0, 1.0) if test[1] == "turn" else 0.3
+					c.brake = 0.0
+					if test[1] == "turn": c.steer_in = 1.0
+					else: c.steer_in = 1.0 if i < 24 else (-1.0 if i < 48 else 0.0)
+					if i == 200: yawr = c.angular_velocity.y
+				var latg = abs(yawr) * c.linear_velocity.length() / 9.8
+				res.append("%s: v=%.0f maxslip=%.0fdeg spun=%s %s" % [test[1], c.speed * 3.6, maxslip, spun, ("radius=%.1fm latG=%.2f" % [c.linear_velocity.length() / max(abs(yawr), 0.01), latg]) if test[1] == "turn" else ("dheading=%.0fdeg yawrate_end=%.2f" % [rad_to_deg(wrapf(c.heading() - h0, -PI, PI)), c.angular_velocity.y])])
+				game.remove_car(c)
+			print("DYN ", tp, " | ", " | ".join(res))
+		get_tree().quit(); return
 	elif kind == "phys":
 		# headless physics: accelerate, brake, turn
 		var c = game.spawn_car("sports", Vector3(-196, 0, 100), PI)

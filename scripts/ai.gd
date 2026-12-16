@@ -8,6 +8,7 @@ var peds: Array = []
 var cops: Array = []        # police cars
 var officers: Array = []    # peds with cop=true
 var pop_t = 0.0
+var frozen = false   # tests: no spawning/despawning
 var TRAFFIC_N = 24
 var PED_N = 26
 const TYPES = ["sedan", "sedan", "sedan", "hatch", "hatch", "suv", "suv", "pickup", "taxi", "sports", "bus"]
@@ -22,22 +23,25 @@ func populate(near = false) -> void:
 	for car in g.cars:
 		if car.driver == "npc" and not car.cop: traffic += 1
 	var tries = 0
-	while traffic < TRAFFIC_N and tries < 60:
+	var budget = 99 if near else 2   # spread spawning over time: no hitches while driving
+	while traffic < TRAFFIC_N and tries < 60 and budget > 0:
 		tries += 1
-		if _spawn_traffic(c, 45.0 if near else 110.0, 260.0): traffic += 1
+		if _spawn_traffic(c, 45.0 if near else 110.0, 260.0): traffic += 1; budget -= 1
 	var parkedn = 0
 	for car in g.cars:
 		if car.driver == null and car != g.P.car and car.ai == null: parkedn += 1
 	tries = 0
-	while parkedn < 12 and tries < 30:
+	budget = 99 if near else 1
+	while parkedn < 12 and tries < 30 and budget > 0:
 		tries += 1
-		if _spawn_parked(c, 30.0 if near else 90.0, 200.0): parkedn += 1
+		if _spawn_parked(c, 30.0 if near else 90.0, 200.0): parkedn += 1; budget -= 1
 	var pn = 0
 	for p in peds: if not p.cop: pn += 1
 	tries = 0
-	while pn < PED_N and tries < 80:
+	budget = 99 if near else 3
+	while pn < PED_N and tries < 80 and budget > 0:
 		tries += 1
-		if _spawn_ped(c, 25.0 if near else 70.0, 140.0): pn += 1
+		if _spawn_ped(c, 25.0 if near else 70.0, 140.0): pn += 1; budget -= 1
 
 func _spawn_traffic(c: Vector3, rmin: float, rmax: float, type = "") -> Node:
 	var ei = W.rand_edge_near(c, min(rmax, 400.0)); var e = W.edges[ei]
@@ -92,8 +96,8 @@ func tick(dt: float) -> void:
 	if g.mode == "title" and g.cars.size() == 0: return
 	pop_t -= dt
 	var c = g.ppos() if g.mode != "title" else g.cam.global_position
-	if pop_t <= 0.0:
-		pop_t = 0.7
+	if pop_t <= 0.0 and not frozen:
+		pop_t = 0.35
 		# despawn far
 		for car in g.cars.duplicate():
 			if car == g.P.car or car == g.CH.glenn.car or car == g.CH.laith.car: continue
