@@ -200,16 +200,17 @@ func tick(dt: float) -> void:
 	for n in [_bars, lbl_money, lbl_stars, lbl_info, lbl_wpn, cross]: n.visible = playing and not (in_br and n != _bars)
 	feed_box.visible = not minimal; help_box.visible = help_box.visible and not minimal; prompt_lbl.visible = not minimal or in_br
 	mini.visible = playing and not inside
-	if not playing: return
+	# big centre titles / subtitles / help fade in every mode (Pizzaplex & Backrooms too)
+	center_t -= dt
+	center_box.modulate.a = clampf(center_t * 2.0, 0.0, 1.0)
+	if center_t <= 0.0 and g.mode != "dead": tint_rect.color.a = max(0.0, tint_rect.color.a - dt)
 	help_t -= dt
 	if help_t <= 0.0: help_box.visible = false
 	sub_t -= dt
 	if sub_t <= 0.0: sub_lbl.text = ""
-	center_t -= dt
-	center_box.modulate.a = clampf(center_t * 2.0, 0.0, 1.0)
-	if center_t <= 0.0 and g.mode != "dead": tint_rect.color.a = max(0.0, tint_rect.color.a - dt)
-	radio_t -= dt; radio_lbl.modulate.a = clampf(radio_t * 2.0, 0.0, 1.0)
 	flash_rect.color.a = max(0.0, flash_rect.color.a - dt * 1.5)
+	if not playing: return
+	radio_t -= dt; radio_lbl.modulate.a = clampf(radio_t * 2.0, 0.0, 1.0)
 	if g.mode == "dead": tint_rect.color.a = 0.85
 	money_shown = lerpf(money_shown, g.P.money, clampf(dt * 6.0, 0.0, 1.0))
 	if abs(money_shown - g.P.money) < 1.0: money_shown = g.P.money

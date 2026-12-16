@@ -45,6 +45,14 @@ func _ready() -> void:
 	await get_tree().process_frame; await get_tree().process_frame
 	load_ui.queue_free()
 	var args = OS.get_cmdline_user_args()
+	# pre-build the Pizzaplex while the title screen is up, so entering it later is instant
+	var testing = "--trailer" in args
+	for a in args: if a.begins_with("--test="): testing = true
+	if not testing:
+		await get_tree().create_timer(1.5).timeout
+		var t0 = Time.get_ticks_msec()
+		if not game.pz.built: game.pz._build()
+		print("pizzaplex prebuilt in ", Time.get_ticks_msec() - t0, " ms")
 	for a in args:
 		if a.begins_with("--test="): _test(a.split("=")[1])
 		if a == "--trailer":
@@ -389,6 +397,19 @@ func _test(kind: String) -> void:
 		await _shot("admin_pz")
 		A._tp_spot("uf"); await _frames(30); print("back ", game.pz.mode, " ", game.mode, " ", game.ppos())
 		await _shot("admin_back")
+		get_tree().quit(); return
+	elif kind == "pzwalk":
+		await _frames(4)
+		game.admin._pz_enter(int(OS.get_environment("PZN")) if OS.get_environment("PZN") != "" else 1)
+		await _frames(10)
+		var p0 = game.body.global_position
+		Input.action_press("fwd")
+		for i in 120: await get_tree().physics_frame
+		Input.action_release("fwd")
+		print("PZWALK mode ", game.pz.mode, " moved ", game.body.global_position.distance_to(p0), " m")
+		for i in 330: await get_tree().process_frame
+		print("PZWALK center alpha ", game.hud.center_box.modulate.a, " tint ", game.hud.tint_rect.color.a, " text '", game.hud.center_big.text, "'")
+		await _shot("pzwalk")
 		get_tree().quit(); return
 	elif kind == "levels":
 		var lv = OS.get_environment("LV").split(",")

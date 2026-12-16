@@ -563,7 +563,8 @@ func _canvas(code: String) -> ShaderMaterial:
 
 # ================================================================== ENTER / NIGHT SETUP
 func enter() -> void:
-	if not built: _build()
+	if not built:
+		var t0 = Time.get_ticks_msec(); _build(); print("pz build ms ", Time.get_ticks_msec() - t0)
 	night = clampi(int(g.save.get("pz_night", 1)), 1, 5)
 	g.mode = "fnag"
 	g.P.h.hide_model(true)
@@ -617,7 +618,7 @@ func _start_night(n: int) -> void:
 	for k in spots:
 		if k in spec.bots: continue
 		var d = Anim.new(); root.add_child(d); d.setup(k, 1.05); d.position = spots[k][0]; d.yaw = spots[k][1]; d.set_eyes(1.2); decor.append(d)
-	g.body.process_mode = Node.PROCESS_MODE_DISABLED
+	g.body.process_mode = Node.PROCESS_MODE_INHERIT   # must stay in the physics space or move_and_slide does nothing
 	g.body.global_position = PZ + Vector3(0, 0.2, -26); g.body.velocity = Vector3.ZERO
 	yaw = PI; pitch = 0.0
 	mode = "roam"; boss_bar.visible = false; boss_lbl.visible = false; tablet.visible = false; slats.visible = false
