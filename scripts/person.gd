@@ -166,6 +166,11 @@ func setup(o = {}) -> void:
 				if mi.visible:
 					var em = StandardMaterial3D.new(); em.albedo_color = Color(1, 1, 0.95); em.emission_enabled = true; em.emission = Color(1, 0.98, 0.9); em.emission_energy_multiplier = 7.0; em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mi.material_override = em
 	for h in hair_list: _add_hair(h, hcol)
+	for mi in skel.get_children():
+		if mi is MeshInstance3D and mi.name == "Eyebrows" and mi.visible:
+			var om = mi.mesh.surface_get_material(0)
+			if om is BaseMaterial3D:
+				var bm: BaseMaterial3D = om.duplicate(); bm.albedo_color = Color(hcol.r * 1.8 + 0.02, hcol.g * 1.8 + 0.02, hcol.b * 1.8 + 0.02); mi.material_override = bm
 	if cop: _cop_cap()
 	# photo faces for the two leads
 	if who != "": _photo_face(out.face, skin)
@@ -375,7 +380,7 @@ func sit_in(car) -> void:
 		set_driving(false); return
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var S: Dictionary = car.S
-	var z = 0.34 if car.type != "bus" else -S.len * 0.5 + 1.5
+	var z = (0.34 if car.type != "sports" else 0.05) if car.type != "bus" else -S.len * 0.5 + 1.5
 	seat_xf = Transform3D(Basis(Vector3.UP, PI), Vector3(-S.W * 0.22, SEAT_Y.get(car.type, 0.1), z))
 	_hidden = false; visible = true
 	set_driving(true)

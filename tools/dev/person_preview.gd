@@ -16,12 +16,14 @@ func _init():
 	people[0].speed = 0.0; people[1].speed = 1.5; people[2].set_weapon("pistol"); people[2].aim = true; people[3].speed = 3.6; people[4].speed = 1.4; people[5].speed = 6.5
 	var v = OS.get_environment("VIEW")
 	if v == "face": cam.position = Vector3(-2.0, 1.68, 1.3)
+	elif v == "gun": cam.position = Vector3(1.2, 1.6, 1.6)
 	else: cam.position = Vector3(0, 1.3, 6.5)
 func _process(dt):
 	frames += 1
 	if frames == 2:
 		var v = OS.get_environment("VIEW")
 		if v == "face": cam.look_at(Vector3(-2.0, 1.62, 0))
+		elif v == "gun": cam.look_at(Vector3(-0.5, 1.35, 0))
 		else: cam.look_at(Vector3(0, 0.95, 0))
 	for p in people: p.tick(1.0 / 30.0, cam.global_position)
 	if frames == 20:

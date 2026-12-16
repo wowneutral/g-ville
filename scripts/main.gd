@@ -132,9 +132,12 @@ func _test(kind: String) -> void:
 		Input.action_press("fwd")
 		var t0 = Time.get_ticks_msec()
 		for i in nf * 3:
-			await get_tree().physics_frame
+			await get_tree().physics_frame; game.mouse_idle = 5.0
 		print("speed after ", nf * 3, " phys frames: ", game.P.car.speed, " pos ", game.P.car.global_position)
-		await _frames(nf); await _shot("drive")
+		for i in nf: game.mouse_idle = 5.0; await get_tree().process_frame
+		var cc = game.P.car
+		print("DBG fwd ", -cc.global_transform.basis.z, " vel ", cc.linear_velocity, " cam-car ", game.cam.global_position - cc.global_position, " cam_yaw ", game.cam_yaw, " heading ", cc.heading())
+		await _shot("drive")
 		Input.action_release("fwd")
 	elif kind == "phys1":
 		ai.TRAFFIC_N = 0; ai.PED_N = 0; ai.clear_cops()

@@ -87,11 +87,20 @@ func setup(t: String, col = null) -> void:
 		_build_wheels()
 		for w in wheels: _merge_into(w.spin_node, [], 140.0, true)
 	else:
+		# match wheel nodes to physics wheels by position, not by name
+		var wnodes = []
+		for nm in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
+			var wn0 = body_root.find_child(nm, true, false)
+			if wn0: wnodes.append(wn0)
 		for w in wheels:
-			var nm = ("wheel_f" if w.front else "wheel_r") + ("l" if w.pos.x < 0 else "r")
-			var n = body_root.find_child(nm, true, false)
-			w.node = n
-			if n: w.base = n.transform
+			var bestn = null; var bd = 1e9
+			for wn0 in wnodes:
+				var lp = to_local(wn0.global_position) if wn0.is_inside_tree() else body_root.transform * _rel_xform(wn0).origin
+				var d = Vector2(lp.x - w.pos.x, lp.z - w.pos.z).length()
+				if d < bd: bd = d; bestn = wn0
+			wnodes.erase(bestn)
+			w.node = bestn
+			if bestn: w.base = bestn.transform
 		if not _fcache.has("body"):
 			var wn = []
 			for w in wheels:
@@ -208,7 +217,9 @@ func _build_ferrari() -> void:
 	var sc = S.len / max(aabb.size.z, aabb.size.x)
 	body_root.scale = Vector3.ONE * sc
 	var fl = body_root.find_child("wheel_fl", true, false)
-	if fl and _rel_xform(fl).origin.z > 0: body_root.rotation.y = PI
+	# the model's real nose is the end its "wheel_f*" nodes are NOT on (names in the source file are swapped):
+	# put the nose at -Z (our forward)
+	if fl and _rel_xform(fl).origin.z < 0: body_root.rotation.y = PI
 	body_root.position.y = -aabb.position.y * sc
 
 func _rel_xform(n: Node3D) -> Transform3D:
