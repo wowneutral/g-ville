@@ -262,6 +262,8 @@ func _osm_buildings() -> void:
 	for b in D.bldp:
 		var P: Array = b.p; var h = float(b.h); var s: String = b.s
 		var col: Color = SCOL.get(s, SCOL.store) * rng.randf_range(0.86, 1.08); col.a = STYLE.get(s, 7) / 10.0
+		if s == "store" or s == "stucco" or s == "stucco2" or s == "apt":
+			col = [Color(0.86, 0.8, 0.68), Color(0.74, 0.7, 0.64), Color(0.82, 0.66, 0.52), Color(0.62, 0.66, 0.7), Color(0.9, 0.86, 0.78), Color(0.7, 0.58, 0.46), Color(0.78, 0.82, 0.76), Color(0.56, 0.52, 0.5)][rng.randi() % 8] * rng.randf_range(0.9, 1.05); col.a = STYLE.get(s, 7) / 10.0
 		if s == "house": col = [Color(0.93, 0.91, 0.86), Color(0.72, 0.8, 0.87), Color(0.94, 0.87, 0.68), Color(0.82, 0.86, 0.78), Color(0.9, 0.8, 0.75)][rng.randi() % 5] * rng.randf_range(0.9, 1.04); col.a = 0.8
 		var n = P.size() / 2
 		var poly = PackedVector2Array()
@@ -297,7 +299,30 @@ func _osm_buildings() -> void:
 				for k in rng.randi_range(1, 3):
 					var bp = Vector3(float(o[0]), h, float(o[1])) + Basis(Vector3.UP, float(o[4])) * Vector3(rng.randf_range(-float(o[2]) * 0.25, float(o[2]) * 0.25), 0, rng.randf_range(-float(o[3]) * 0.25, float(o[3]) * 0.25))
 					_box_faces(st, bp, rng.randf_range(2, 4), rng.randf_range(2, 4), rng.randf_range(1.2, 2.4), Color(0.6, 0.6, 0.6, 0.4), 0.0)
+		if s == "store" and h < 14.0 and rng.randf() < 0.75:
+			# a canvas awning over the storefront on the longest wall
+			var bi = 0; var bl2 = 0.0
+			for i in n:
+				var L2 = poly[i].distance_to(poly[(i + 1) % n])
+				if L2 > bl2: bl2 = L2; bi = i
+			if bl2 > 6.0:
+				var a2 = poly[bi]; var b2 = poly[(bi + 1) % n]; var dd = (b2 - a2) / bl2; var nrm2 = Vector2(-dd.y, dd.x)
+				if (c2 - a2).dot(nrm2) > 0: nrm2 = -nrm2   # outward
+				var ac = [Color(0.6, 0.08, 0.08), Color(0.08, 0.3, 0.16), Color(0.1, 0.16, 0.42), Color(0.85, 0.55, 0.1), Color(0.15, 0.15, 0.16)][rng.randi() % 5]
+				var aw = _stk("awning", c2.x, c2.y); var y0 = 3.3; var dep = 1.8; var drop = 0.6
+				var pA = a2 + dd * bl2 * 0.08; var pB = a2 + dd * bl2 * 0.92
+				var q0 = Vector3(pA.x, y0, pA.y); var q1 = Vector3(pB.x, y0, pB.y)
+				var q2 = Vector3(pB.x + nrm2.x * dep, y0 - drop, pB.y + nrm2.y * dep); var q3 = Vector3(pA.x + nrm2.x * dep, y0 - drop, pA.y + nrm2.y * dep)
+				var up = (q1 - q0).cross(q3 - q0).normalized()
+				if up.y < 0: up = -up
+				for qq in [[q0, q1, q2], [q0, q2, q3], [q0, q2, q1], [q0, q3, q2]]:
+					for v in qq: aw.set_color(ac); aw.set_normal(up); aw.set_uv(Vector2(v.x + v.z, v.y)); aw.add_vertex(v)
+				var vt = Vector3(0, -0.35, 0)
+				for qq in [[q3, q2, q2 + vt], [q3, q2 + vt, q3 + vt], [q3, q2 + vt, q2], [q3, q3 + vt, q2 + vt]]:
+					for v in qq: aw.set_color(ac * 0.85); aw.set_normal(Vector3(nrm2.x, 0, nrm2.y)); aw.set_uv(Vector2(v.x + v.z, v.y)); aw.add_vertex(v)
 		nb += 1
+	var awm = StandardMaterial3D.new(); awm.vertex_color_use_as_albedo = true; awm.roughness = 0.85
+	_flush("awning", awm, 450.0, true, false)
 	# colliders are the exact building geometry (walls + roofs), so there are no invisible walls
 	_flush("roof", M.shingle, 900.0, true, false, true, true)
 	for k in _chunks:

@@ -38,7 +38,8 @@ void fragment() {
 		bool ground = UV.y < 4.2 && (style == 7 || style == 6 || style == 4);
 		float win = step(wx0, f.x) * step(f.x, wx1) * step(wy0, f.y) * step(f.y, wy1);
 		if (ground) { float gf = fract(UV.x / 7.0); win = step(0.05, gf) * step(gf, 0.95) * step(0.3, UV.y) * step(UV.y, 3.6); }
-		if (UV.y > bh - 1.2 || cell.y < 0.0) win = 0.0;
+		bool fits = (0.4 + (id.y + wy1) * ch) < bh - 0.9;
+		if ((!ground && !fits) || cell.y < 0.0) win = 0.0;
 		if (style == 8 && id.y >= 1.0 && UV.y > bh - 0.4) win = 0.0;
 		// house: one door per facade
 		float r = h21(id + seed * 17.0);
@@ -71,11 +72,16 @@ void fragment() {
 		// window trim (frame) and mullions
 		float fx = min(f.x - wx0, wx1 - f.x) * cw, fy = min(f.y - wy0, wy1 - f.y) * ch;
 		float frame = (win > 0.5 && !glass && min(fx, fy) < 0.07) ? 1.0 : 0.0;
-		float trim = (!glass && win < 0.5 && f.x > wx0 - 0.035 && f.x < wx1 + 0.035 && f.y > wy0 - 0.03 && f.y < wy1 + 0.03 && cell.y >= 0.0 && UV.y < bh - 1.2) ? 1.0 : 0.0;
+		float trim = (!glass && win < 0.5 && f.x > wx0 - 0.035 && f.x < wx1 + 0.035 && f.y > wy0 - 0.03 && f.y < wy1 + 0.03 && cell.y >= 0.0 && fits && !ground) ? 1.0 : 0.0;
 		float mull = (win > 0.5 && !glass && !ground && (abs(f.x - (wx0 + wx1) * 0.5) * cw < 0.025 || abs(f.y - (wy0 + wy1) * 0.5) * ch < 0.025)) ? 1.0 : 0.0;
+		if (ground) {
+			float gf2 = fract(UV.x / 7.0);
+			frame = (win > 0.5 && (gf2 < 0.065 || gf2 > 0.935 || UV.y < 0.38 || UV.y > 3.52 || abs(gf2 - 0.5) < 0.006)) ? 1.0 : 0.0;
+			trim = 0.0; mull = 0.0;
+		}
 		// a front door on the ground floor of houses & small buildings
 		bool door = false;
-		if (!glass && (style == 8 || style == 4 || style == 5) && id.y < 0.5 && r < 0.2) {
+		if (!glass && (style == 8 || style == 4 || style == 5) && id.y < 0.5 && r < 0.14 && h21(id + vec2(1.0, 0.0) + seed * 17.0) >= 0.14) {
 			float dx = abs(f.x - 0.5) * cw;
 			trim = 0.0; frame = 0.0; mull = 0.0;
 			if (dx < 0.48 && UV.y < 2.2) door = true;
@@ -88,7 +94,8 @@ void fragment() {
 			ALBEDO = dc * (0.8 + panel); ROUGHNESS = 0.5;
 			EMISSION = vec3(1.0, 0.75, 0.45) * night * 0.3 * step(1.9, UV.y);
 		} else if (frame + mull + trim > 0.5) {
-			ALBEDO = style == 8 || style >= 4 ? vec3(0.9, 0.89, 0.85) : wall * 0.7;
+			ALBEDO = style == 8 ? vec3(0.9, 0.89, 0.85) : (style == 7 ? vec3(0.12, 0.11, 0.1) : wall * 0.62);
+			METALLIC = style == 7 ? 0.6 : 0.0;
 			ROUGHNESS = 0.6;
 		} else if (win > 0.5) {
 			float lit = step(0.5, r) * night * (glass ? 0.8 : 1.0);

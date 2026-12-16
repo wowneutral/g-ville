@@ -51,6 +51,7 @@ func _spawn_traffic(c: Vector3, rmin: float, rmax: float, type = "") -> Node:
 	var t = randf_range(tmin, tmax); var lanes = int(W.roads[int(e.road)].lanes)
 	var lane = randi() % lanes
 	var p: Vector3 = W.lane_point(ei, from, t, lane)
+	if W.solid_at(p): return null
 	var d = p.distance_to(c)
 	if d < rmin or d > rmax: return null
 	if g.cam and d < 90.0:
@@ -74,6 +75,7 @@ func _spawn_parked(c: Vector3, rmin: float, rmax: float) -> bool:
 	if t <= 0.0: return false
 	var sg = 1.0 if randf() < 0.5 else -1.0
 	var p = A + d * t + side * sg * (float(e.w) * 0.5 - 1.15)
+	if W.solid_at(p) or W.solid_at(p + d * 2.5) or W.solid_at(p - d * 2.5): return false   # never inside a building
 	var dist = p.distance_to(c)
 	if dist < rmin or dist > rmax: return false
 	if g.cam and dist < 80.0 and (p - g.cam.global_position).normalized().dot(-g.cam.global_transform.basis.z) > 0.5: return false
