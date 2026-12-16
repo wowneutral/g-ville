@@ -165,7 +165,22 @@ func feed_note(text: String, col: Color) -> void:
 	var tw = create_tween(); tw.tween_property(l, "offset_top", 120.0, 1.6); tw.parallel().tween_property(l, "modulate:a", 0.0, 1.6); tw.tween_callback(l.queue_free)
 
 # ---------------------------------------------------------------- tick
+var fps_lbl: Label
+var _fps_t = 0.0
+func toggle_fps() -> void:
+	if fps_lbl == null:
+		fps_lbl = Label.new(); fps_lbl.position = Vector2(12, 8); fps_lbl.add_theme_font_size_override("font_size", 16)
+		fps_lbl.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6)); fps_lbl.add_theme_constant_override("outline_size", 4); fps_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		add_child(fps_lbl); fps_lbl.visible = false
+	fps_lbl.visible = not fps_lbl.visible
+
 func tick(dt: float) -> void:
+	if fps_lbl and fps_lbl.visible:
+		_fps_t -= dt
+		if _fps_t <= 0.0:
+			_fps_t = 0.4
+			var q = ["LOW", "MEDIUM", "HIGH", "ULTRA"][clampi(g.E.quality, 0, 3)]
+			fps_lbl.text = "%d FPS · %s · %d%% res" % [Engine.get_frames_per_second(), q, int(get_viewport().scaling_3d_scale * 100.0)]
 	var playing: bool = g.mode in ["play", "dead", "switch"]
 	var inside = (g.br and g.br.active) or (g.pz and g.pz.mode != "")
 	var in_br = g.br and g.br.active

@@ -194,6 +194,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.is_action_pressed("enter"):
 			if pz and pz.near_entrance(): pz.enter()
 			else: toggle_car()
+		if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_F3: hud.toggle_fps()
 		if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_N and not P.car and br and not br.active and pz.mode == "" and not mis.active:
 			br.enter(body.global_position)
 		if ev.is_action_pressed("switch"): switch_char()
