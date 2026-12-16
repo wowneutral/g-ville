@@ -1,7 +1,7 @@
 extends Node
 ## Traffic (lane following, signals, gaps), pedestrians, police pursuit.
 
-const HumanS = preload("res://scripts/human.gd")
+const HumanS = preload("res://scripts/person.gd")
 var g   # game
 var W
 var peds: Array = []

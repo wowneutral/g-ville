@@ -113,11 +113,11 @@ func _quad(st: SurfaceTool, p: Array, uv: Array, uv2: Vector2, col: Color, n = V
 		st.set_color(col); st.set_uv(uv[k]); st.set_uv2(uv2); st.set_normal(n); st.add_vertex(p[k])
 
 func _roads() -> void:
-	var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sw = SurfaceTool.new(); sw.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st: SurfaceTool; var sw: SurfaceTool
 	for e in edges:
 		var R = roads[int(e.road)]
 		var A = node_pos(int(e.a)); var B = node_pos(int(e.b))
+		var cm = (A + B) * 0.5; st = _stk("road", cm.x, cm.z); sw = _stk("walk", cm.x, cm.z)
 		var d = (B - A).normalized(); var side = Vector3(-d.z, 0, d.x)
 		var ta = float(nodes[int(e.a)].w) * 0.5; var tb = float(nodes[int(e.b)].w) * 0.5
 		var p0 = A + d * ta; var p1 = B - d * tb; var L = p0.distance_to(p1)
@@ -145,6 +145,7 @@ func _roads() -> void:
 		var n = nodes[i]; var w = float(n.w)
 		if w < 1.0: continue
 		var c = node_pos(i) + Vector3(0, 0.035, 0); var dir = Vector3(1, 0, 0)
+		st = _stk("road", c.x, c.z); sw = _stk("walk", c.x, c.z)
 		if n.e.size() > 0:
 			var e0 = edges[int(n.e[0])]; dir = Vector3(float(e0.dx), 0, float(e0.dz)).normalized()
 		var sd = Vector3(-dir.z, 0, dir.x); var h = w * 0.5
@@ -154,9 +155,8 @@ func _roads() -> void:
 		for a in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
 			var cc = node_pos(i) + dir * a.x * (h + 1.7) + sd * a.y * (h + 1.7) + Vector3(0, 0.16, 0)
 			_quad(sw, [cc - dir * 1.7 - sd * 1.7, cc - dir * 1.7 + sd * 1.7, cc + dir * 1.7 + sd * 1.7, cc + dir * 1.7 - sd * 1.7], [Vector2(0, 0), Vector2(3.4, 0), Vector2(3.4, 3.4), Vector2(0, 3.4)], Vector2.ZERO, Color.WHITE)
-	st.generate_tangents()
-	var mi = MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = M.road; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
-	var mi2 = MeshInstance3D.new(); mi2.mesh = sw.commit(); mi2.material_override = M.concrete; add_child(mi2)
+	_flush("road", M.road, 1300.0, false)
+	_flush("walk", M.concrete, 800.0, false, false)
 
 # ---------------------------------------------------------------- buildings
 const STYLE = {"brick": 0, "brick2": 1, "glass": 2, "glass2": 3, "stucco": 4, "stucco2": 5, "apt": 6, "store": 7, "house": 8, "house2": 8, "house3": 8}
@@ -168,6 +168,35 @@ func _chunk(x: float, z: float) -> SurfaceTool:
 	if not _chunks.has(k):
 		var s = SurfaceTool.new(); s.begin(Mesh.PRIMITIVE_TRIANGLES); _chunks[k] = s
 	return _chunks[k]
+
+# generic per-chunk surface tools so everything gets frustum/distance culled instead of one city-wide mesh
+var _stc = {}
+func _stk(name: String, x: float, z: float) -> SurfaceTool:
+	var k = "%s|%d|%d" % [name, floori(x / CH), floori(z / CH)]
+	if not _stc.has(k):
+		var s = SurfaceTool.new(); s.begin(Mesh.PRIMITIVE_TRIANGLES); _stc[k] = s
+	return _stc[k]
+
+func _flush(name: String, mat: Material, vis = 0.0, shadow = true, tangents = true, normals = false, collide = false) -> void:
+	for k in _stc.keys():
+		if not k.begins_with(name + "|"): continue
+		var st: SurfaceTool = _stc[k]; _stc.erase(k)
+		if normals: st.generate_normals(false)
+		if tangents: st.generate_tangents()
+		var mesh = st.commit()
+		if mesh.get_surface_count() == 0: continue
+		var m = MeshInstance3D.new(); m.mesh = mesh; m.material_override = mat
+		if vis > 0.0: m.visibility_range_end = vis; m.visibility_range_end_margin = 60.0; m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		if not shadow: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		if collide: _trimesh(mesh)
+
+func _trimesh(mesh: Mesh) -> void:
+	var sh: ConcavePolygonShape3D = mesh.create_trimesh_shape()
+	if sh == null: return
+	sh.backface_collision = true
+	var cs = CollisionShape3D.new(); cs.shape = sh
+	var c = mesh.get_aabb().get_center(); _sbody(c).add_child(cs)
 
 func _box_faces(st: SurfaceTool, c: Vector3, w: float, d: float, h: float, col: Color, seed: float) -> void:
 	var x0 = c.x - w * 0.5; var x1 = c.x + w * 0.5; var z0 = c.z - d * 0.5; var z1 = c.z + d * 0.5; var y0 = c.y; var y1 = c.y + h
@@ -225,7 +254,7 @@ func _houses() -> void:
 
 # ---------------------------------------------------------------- real OSM building footprints
 func _osm_buildings() -> void:
-	var roof = SurfaceTool.new(); roof.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var roof: SurfaceTool
 	var nb = 0
 	for b in D.bldp:
 		var P: Array = b.p; var h = float(b.h); var s: String = b.s
@@ -238,6 +267,7 @@ func _osm_buildings() -> void:
 		for q in poly: c2 += q
 		c2 /= float(n)
 		var st = _chunk(c2.x, c2.y); var seed = rng.randf(); var u = 0.0
+		roof = _stk("roof", c2.x, c2.y)
 		for i in n:
 			var a = poly[i]; var bq = poly[(i + 1) % n]; var L = a.distance_to(bq)
 			if L < 0.05: continue
@@ -264,14 +294,13 @@ func _osm_buildings() -> void:
 				for k in rng.randi_range(1, 3):
 					var bp = Vector3(float(o[0]), h, float(o[1])) + Basis(Vector3.UP, float(o[4])) * Vector3(rng.randf_range(-float(o[2]) * 0.25, float(o[2]) * 0.25), 0, rng.randf_range(-float(o[3]) * 0.25, float(o[3]) * 0.25))
 					_box_faces(st, bp, rng.randf_range(2, 4), rng.randf_range(2, 4), rng.randf_range(1.2, 2.4), Color(0.6, 0.6, 0.6, 0.4), 0.0)
-		var o: Array = b.o
-		_col_box(Vector3(float(o[0]), h * 0.5, float(o[1])), Vector3(float(o[2]), h, float(o[3])), float(o[4]))
 		nb += 1
-	roof.generate_normals(false)
-	var mi = MeshInstance3D.new(); mi.mesh = roof.commit(); mi.material_override = M.shingle; add_child(mi)
+	# colliders are the exact building geometry (walls + roofs), so there are no invisible walls
+	_flush("roof", M.shingle, 900.0, true, false, true, true)
 	for k in _chunks:
 		var st: SurfaceTool = _chunks[k]; st.generate_tangents()
 		var m = MeshInstance3D.new(); m.mesh = st.commit(); m.material_override = M.facade; m.visibility_range_end = 1400.0; add_child(m)
+		_trimesh(m.mesh)
 	print("osm buildings ", nb)
 
 func _area(poly: PackedVector2Array) -> float:
@@ -283,10 +312,11 @@ func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> vo
 	for p in [a, c, b]: st.set_normal(n); st.set_uv(Vector2(p.x + p.z, p.y)); st.add_vertex(p)
 
 func _parking() -> void:
-	var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st: SurfaceTool
 	for lp in D.get("lots", []):
 		var poly = PackedVector2Array()
 		for i in range(0, lp.size(), 2): poly.append(Vector2(float(lp[i]), float(lp[i + 1])))
+		st = _stk("lot", poly[0].x, poly[0].y)
 		var tri = Geometry2D.triangulate_polygon(poly)
 		for i in range(0, tri.size(), 3):
 			var a = poly[tri[i]]; var b = poly[tri[i + 1]]; var c = poly[tri[i + 2]]
@@ -295,9 +325,9 @@ func _parking() -> void:
 			for q in [A, B, C]: st.set_color(Color(1, 0, 0)); st.set_uv(Vector2(q.x, q.z)); st.set_uv2(Vector2(1, 1)); st.set_normal(Vector3.UP); st.add_vertex(q)
 	for p in D.parks:
 		var x = float(p[0]); var z = float(p[1]); var w = float(p[2]) * 0.5; var d = float(p[3]) * 0.5
+		st = _stk("lot", x, z)
 		_quad(st, [Vector3(x - w, 0.025, z - d), Vector3(x + w, 0.025, z - d), Vector3(x + w, 0.025, z + d), Vector3(x - w, 0.025, z + d)], [Vector2(-w, -d), Vector2(w, -d), Vector2(w, d), Vector2(-w, d)], Vector2(1, 1), Color(1, 0, 0))
-	st.generate_tangents()
-	var mi = MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = M.road; add_child(mi)
+	_flush("lot", M.road, 900.0, false)
 
 func in_water(x: float, z: float) -> bool:
 	for w in waters:
@@ -525,10 +555,10 @@ func _lamps() -> void:
 	am.surface_set_material(0, M.metal)
 	lamp_head_mat = StandardMaterial3D.new(); lamp_head_mat.albedo_color = Color(0.85, 0.85, 0.8); lamp_head_mat.emission_enabled = true; lamp_head_mat.emission = Color(1.0, 0.78, 0.5); lamp_head_mat.emission_energy_multiplier = 0.0
 	am.surface_set_material(1, lamp_head_mat)
-	var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = am; mm.instance_count = lamps.size()
+	var LX = []
 	for i in lamps.size():
-		var l = lamps[i]; mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(l[2])), Vector3(float(l[0]), 0.16, float(l[1]))))
-	var mmi = MultiMeshInstance3D.new(); mmi.multimesh = mm; add_child(mmi)
+		var l = lamps[i]; LX.append(Transform3D(Basis(Vector3.UP, float(l[2])), Vector3(float(l[0]), 0.16, float(l[1]))))
+	_mm(am, LX, 700.0, true, 256.0)
 
 func lamp_head_pos(i: int) -> Vector3:
 	var l = lamps[i]; return Vector3(float(l[0]), 7.6, float(l[1])) + Basis(Vector3.UP, float(l[2])) * Vector3(-2.35, 0, 0)
@@ -691,9 +721,9 @@ func _boundary() -> void:
 		var x = r.randf_range(BX0 - 400, BX1 + 400); var z = r.randf_range(BZ0 - 400, BZ1 + 400)
 		if x > BX0 and x < BX1 and z > BZ0 and z < BZ1: continue
 		L.append(Vector3(x, 0, z))
-	var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = pm; mm.instance_count = L.size()
-	for i in L.size(): var s = r.randf_range(0.9, 1.4); mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s, s)), L[i]))
-	var mmi = MultiMeshInstance3D.new(); mmi.multimesh = mm; add_child(mmi)
+	var BX = []
+	for i in L.size(): var s = r.randf_range(0.9, 1.4); BX.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s, s)), L[i]))
+	_mm(pm, BX, 2000.0, false, 400.0)
 	var cx = (BX0 + BX1) * 0.5; var cz = (BZ0 + BZ1) * 0.5; var wx = BX1 - BX0 + 40; var wz = BZ1 - BZ0 + 40
 	for wall in [[Vector3(cx, 20, BZ0 - 10), Vector3(wx, 40, 2)], [Vector3(cx, 20, BZ1 + 10), Vector3(wx, 40, 2)], [Vector3(BX0 - 10, 20, cz), Vector3(2, 40, wz)], [Vector3(BX1 + 10, 20, cz), Vector3(2, 40, wz)]]:
 		_col_box(wall[0], wall[1])
@@ -962,11 +992,21 @@ func _shop_sign(text: String, pos: Vector3, rot: float, r: RandomNumberGenerator
 	back.material_override = M.dark; back.position = pos - Vector3(sin(rot), 0, cos(rot)) * 0.07; back.rotation.y = rot; add_child(back)
 
 # ---------------------------------------------------------------- street props
-func _mm(mesh: Mesh, xforms: Array) -> void:
+func _mm(mesh: Mesh, xforms: Array, vis = 350.0, shadow = false, cell = 128.0) -> void:
+	# one MultiMesh per 128 m cell so far-away props are culled (a city-wide MultiMesh is always drawn)
 	if xforms.is_empty(): return
-	var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xforms.size()
-	for i in xforms.size(): mm.set_instance_transform(i, xforms[i])
-	var mi = MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visibility_range_end = 400.0; add_child(mi)
+	var groups = {}
+	for x in xforms:
+		var t: Transform3D = x; var k = Vector2i(floori(t.origin.x / cell), floori(t.origin.z / cell))
+		if not groups.has(k): groups[k] = []
+		groups[k].append(t)
+	for k in groups:
+		var L: Array = groups[k]
+		var mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = L.size()
+		for i in L.size(): mm.set_instance_transform(i, L[i])
+		var mi = MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visibility_range_end = vis; mi.visibility_range_end_margin = 30.0
+		if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 func _prop_mesh(parts: Array) -> ArrayMesh:
 	# parts: [mesh, material, Transform3D]
@@ -1038,19 +1078,20 @@ func _props() -> void:
 			var p = Vector3(x + (w + 0.8) * (1 if sidei == 0 else -1) if sidei < 2 else x + u * w, 0, z + u * dd if sidei < 2 else z + (dd + 0.8) * (1 if sidei == 2 else -1))
 			var sc = r.randf_range(0.7, 1.3)
 			X.bush.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(sc, sc * r.randf_range(0.8, 1.1), sc)), p))
-	_mm(hydrant, X.h); _mm(trash, X.t); _mm(bench, X.b); _mm(mailbox, X.m); _mm(shelter, X.s); _mm(pole, X.p); _mm(bush_mesh, X.bush)
+	_mm(hydrant, X.h, 160.0); _mm(trash, X.t, 200.0); _mm(bench, X.b, 220.0); _mm(mailbox, X.m, 180.0); _mm(shelter, X.s, 350.0, true); _mm(pole, X.p, 500.0, true); _mm(bush_mesh, X.bush, 260.0)
 	# power lines between consecutive poles
-	var wire = _std(Color(0.05, 0.05, 0.05), 0.6, 0.2); var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wire = _std(Color(0.05, 0.05, 0.05), 0.6, 0.2); var st: SurfaceTool
 	for i in poles.size() - 1:
 		var a = poles[i]; var b = poles[i + 1]
 		if a.distance_to(b) > 40.0: continue
+		st = _stk("wire", a.x, a.z)
 		for off in [-0.9, 0.9]:
 			var dir = (b - a).normalized(); var sd = Vector3(-dir.z, 0, dir.x) * off
 			var prev = a + sd + Vector3(0, 9.45, 0)
 			for k in range(1, 9):
 				var u = k / 8.0; var pt = a.lerp(b, u) + sd + Vector3(0, 9.45 - sin(u * PI) * 0.7, 0)
 				_cylinder(st, prev, pt, 0.015, 0.015, 3); prev = pt
-	var wm = MeshInstance3D.new(); wm.mesh = st.commit(); wm.material_override = wire; wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(wm)
+	_flush("wire", wire, 400.0, false, false)
 	# rooftop billboards
 	var ads = ["GLENNGRAM — POST YOUR CHAOS", "PHONK 104.9 FM", "GO GATORS", "GATOR WINGS · MIDTOWN", "VOTE NOBODY", "SUNSET WAVE 88.3", "SHANDS: WE FIX GLENN"]
 	var cnt = 0

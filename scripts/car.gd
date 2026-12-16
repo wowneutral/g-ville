@@ -82,14 +82,75 @@ func setup(t: String, col = null) -> void:
 		var p = Vector3(sx * S.W * 0.5, S.rad + 0.25, (-S.L * 0.5) if front else (S.L * 0.5))
 		var w = {"pos": p, "front": front, "comp": 0.0, "spin": 0.0, "node": null, "contact": false, "slip": 0.0}
 		wheels.append(w)
-	if t != "sports": _build_wheels()
+	if t != "sports":
+		_build_wheels()
+		for w in wheels: _merge_into(w.spin_node, [], 140.0, true)
 	else:
 		for w in wheels:
 			var nm = ("wheel_f" if w.front else "wheel_r") + ("l" if w.pos.x < 0 else "r")
 			var n = body_root.find_child(nm, true, false)
 			w.node = n
 			if n: w.base = n.transform
+		var wn = []
+		for w in wheels:
+			if w.node: wn.append(w.node); _merge_into(w.node, [], 160.0, true)
+		_merge_into(body_root, wn, 500.0)
 	_lights()
+	if t != "sports": _merge_lights()
+
+static func _xf_to(root: Node3D, n: Node3D) -> Transform3D:
+	var t = n.transform; var p = n.get_parent()
+	while p and p != root: t = (p as Node3D).transform * t; p = p.get_parent()
+	return t
+
+static func _merge_into(root: Node3D, exclude: Array, vis = 0.0, shallow = false) -> MeshInstance3D:
+	# bakes the static MeshInstances under root into one mesh (one surface per material) - far fewer draw calls
+	var groups = {}; var order = []; var kill = []
+	var list = root.get_children() if shallow else root.find_children("*", "MeshInstance3D", true, false)
+	for mi in list:
+		if not (mi is MeshInstance3D) or mi.mesh == null or not mi.visible: continue
+		var skip = false
+		for ex in exclude:
+			if ex and (mi == ex or ex.is_ancestor_of(mi)): skip = true
+		if skip: continue
+		var xf = _xf_to(root, mi)
+		for si in mi.mesh.get_surface_count():
+			if mi.mesh is ArrayMesh and mi.mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES: continue
+			var mat = mi.material_override
+			if mat == null: mat = mi.get_surface_override_material(si)
+			if mat == null: mat = mi.mesh.surface_get_material(si)
+			if not groups.has(mat):
+				var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); groups[mat] = st; order.append(mat)
+			var tmp = SurfaceTool.new(); tmp.create_from(mi.mesh, si)
+			var arr = tmp.commit_to_arrays()
+			var lean = []; lean.resize(Mesh.ARRAY_MAX)
+			var vv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var nn = arr[Mesh.ARRAY_NORMAL]
+			for i in vv.size(): vv[i] = xf * vv[i]
+			if nn != null:
+				var n2: PackedVector3Array = nn
+				for i in n2.size(): n2[i] = (xf.basis * n2[i]).normalized()
+				lean[Mesh.ARRAY_NORMAL] = n2
+			lean[Mesh.ARRAY_VERTEX] = vv
+			if arr[Mesh.ARRAY_TEX_UV] != null: lean[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
+			else:
+				var uv = PackedVector2Array(); uv.resize(vv.size()); lean[Mesh.ARRAY_TEX_UV] = uv
+			if arr[Mesh.ARRAY_INDEX] != null: lean[Mesh.ARRAY_INDEX] = arr[Mesh.ARRAY_INDEX]
+			var am0 = ArrayMesh.new(); am0.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lean)
+			groups[mat].append_from(am0, 0, Transform3D.IDENTITY)
+		kill.append(mi)
+	if kill.size() < 2: return null
+	var am = ArrayMesh.new()
+	for mat in order:
+		groups[mat].commit(am); am.surface_set_material(am.get_surface_count() - 1, mat)
+	for k in kill:
+		if k.get_child_count() == 0: k.get_parent().remove_child(k); k.free()
+		else: k.mesh = null
+	var m = MeshInstance3D.new(); m.mesh = am; root.add_child(m)
+	if vis > 0.0: m.visibility_range_end = vis
+	return m
+
+func _merge_lights() -> void:
+	_merge_into(body_root, [], 500.0, true)
 
 func _paint(c: Color) -> StandardMaterial3D:
 	var m = StandardMaterial3D.new(); m.albedo_color = c; m.metallic = 0.55; m.roughness = 0.32; m.clearcoat_enabled = true; m.clearcoat = 1.0; m.clearcoat_roughness = 0.05

@@ -63,6 +63,44 @@ func _test(kind: String) -> void:
 	game.start_game(true)
 	envc.sky.current_time = float(OS.get_environment("HOUR")) if OS.get_environment("HOUR") != "" else 17.2
 	var nf = int(OS.get_environment("NF")) if OS.get_environment("NF") != "" else 10
+	if kind == "perf":
+		envc.apply_quality(int(OS.get_environment("Q")) if OS.get_environment("Q") != "" else 1)
+		if OS.get_environment("DUMP") != "":
+			await _frames(20)
+			var cam = get_viewport().get_camera_3d(); var cp = cam.global_position
+			var cnt = {}
+			var stack = [get_tree().root]
+			while stack.size() > 0:
+				var nd = stack.pop_back()
+				for ch in nd.get_children(): stack.append(ch)
+				if nd is GeometryInstance3D and nd.is_visible_in_tree():
+					var d = nd.global_position.distance_to(cp)
+					var top = nd; var path = ""
+					var anc = nd.get_parent()
+					while anc and anc != world and anc != game and anc != self and anc != get_tree().root:
+						if anc.get_script() != null: path = anc.get_script().resource_path.get_file(); break
+						anc = anc.get_parent()
+					if path == "": path = "(" + str(anc.name if anc else "?") + ")"
+					var surf = 1
+					if nd is MeshInstance3D and nd.mesh: surf = nd.mesh.get_surface_count()
+					if nd is MultiMeshInstance3D and nd.multimesh and nd.multimesh.mesh: surf = nd.multimesh.mesh.get_surface_count()
+					var key = nd.get_class() + " in " + path + (" <300m" if d < 300 else " far")
+					if not cnt.has(key): cnt[key] = [0, 0]
+					cnt[key][0] += 1; cnt[key][1] += surf
+			var keys = cnt.keys(); keys.sort_custom(func(a, b): return cnt[a][1] > cnt[b][1])
+			for k in keys.slice(0, 25): print("NODES ", cnt[k][0], " nodes ", cnt[k][1], " surfaces  ", k)
+			get_tree().quit(); return
+		for spot in ["start", "plaza", "uf", "midtown"]:
+			if spot != "start" and world.spot.has(spot): game.body.global_position = world.sidewalk(Vector3(float(world.spot[spot][0]), 0, float(world.spot[spot][1]))) + Vector3(0, 1, 0)
+			await _frames(30)
+			var dc = 0.0; var ob = 0.0; var pr = 0.0; var pt = 0.0; var ph = 0.0; var n = 40
+			for i in n:
+				await get_tree().process_frame
+				dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME); ob += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME); pr += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+				pt += Performance.get_monitor(Performance.TIME_PROCESS); ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+			print("PERF %s draws %d objects %d prims %dk process %.1fms physics %.1fms fps %d" % [spot, dc / n, ob / n, pr / n / 1000, pt / n * 1000, ph / n * 1000, Engine.get_frames_per_second()])
+			if OS.get_environment("SHOT") != "": await _shot("perf_" + spot)
+		get_tree().quit(); return
 	if kind == "foot":
 		await _frames(nf); await _shot("foot")
 		game.cam_yaw = game.P.h.yaw; await _frames(nf); await _shot("face")

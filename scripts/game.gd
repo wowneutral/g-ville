@@ -2,7 +2,7 @@ extends Node3D
 ## Core game: player (on foot / driving), camera, characters, crime & police, effects, save.
 
 const CarS = preload("res://scripts/car.gd")
-const HumanS = preload("res://scripts/human.gd")
+const HumanS = preload("res://scripts/person.gd")
 
 var W   # world
 var E   # env
@@ -104,11 +104,13 @@ func _input_map() -> void:
 		var jb = InputEventJoypadButton.new(); jb.button_index = pad[a]; InputMap.action_add_event(a, jb)
 
 func _load_save() -> void:
-	if OS.get_name() == "macOS": save.quality = 1   # laptops: medium by default (no SDFGI)
+	save.quality = 1 if OS.get_name() == "macOS" else 2
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
 			for k in d: save[k] = d[k]
+	if int(save.get("qv", 0)) < 3:   # graphics presets changed: start from the new default
+		save.quality = 1 if OS.get_name() == "macOS" else 2; save.qv = 3
 	P.money = int(save.money); sens = 0.0024 * float(save.sens); invert = bool(save.invert)
 
 func write_save() -> void:
@@ -118,6 +120,7 @@ func write_save() -> void:
 
 func start_game(free_roam: bool) -> void:
 	mode = "play"
+	if E.sky.current_time > 16.5 or E.sky.current_time < 7.0: E.sky.current_time = 13.5   # start in daylight
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.show_title(false)
 	cam_yaw = CH[P.who].yaw + PI
@@ -226,11 +229,11 @@ func _process(rdt: float) -> void:
 	if br: br.tick(rdt)
 	if mode == "fnag":
 		hud.tick(rdt); au.tick(rdt); return
-	if mode == "play" and perf_checks < 3:
+	if mode == "play" and perf_checks < 6:
 		perf_t += rdt; perf_frames += 1
-		if perf_t > 6.0:
+		if perf_t > 5.0:
 			var fps = perf_frames / perf_t; perf_t = 0.0; perf_frames = 0; perf_checks += 1
-			if fps < 27.0 and E.quality > 0:
+			if fps < 48.0 and E.quality > 0:
 				E.apply_quality(E.quality - 1); save.quality = E.quality; write_save()
 				hud.help("Lowered graphics to keep it smooth (%d fps). Change it in Settings." % int(fps), 4.0)
 	if mode == "play" or mode == "dead":

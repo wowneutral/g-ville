@@ -414,7 +414,7 @@ func _build_settings() -> void:
 	_slider(v, "Mouse sensitivity", 0.3, 2.5, float(g.save.sens), func(x): g.save.sens = x; g.sens = 0.0024 * x)
 	_slider(v, "Volume", 0.0, 1.0, float(g.save.vol), func(x): g.save.vol = x; g.au.vol_master = x; g.au.apply_volume())
 	_slider(v, "Radio volume", 0.0, 1.0, float(g.save.music), func(x): g.save.music = x; g.au.vol_music = x; g.au.apply_volume())
-	var q = OptionButton.new(); q.add_item("Graphics: LOW (laptops / school PCs)"); q.add_item("Graphics: MEDIUM"); q.add_item("Graphics: HIGH (real GPU)"); q.select(int(g.save.quality))
+	var q = OptionButton.new(); q.add_item("Graphics: LOW (school laptops)"); q.add_item("Graphics: MEDIUM (MacBooks)"); q.add_item("Graphics: HIGH (gaming PC)"); q.add_item("Graphics: ULTRA (RTX-class GPU)"); q.select(int(g.save.quality))
 	q.item_selected.connect(func(i): g.save.quality = i; g.E.apply_quality(i)); q.add_theme_font_size_override("font_size", 20); v.add_child(q)
 	var inv = CheckBox.new(); inv.text = "Invert mouse Y"; inv.button_pressed = bool(g.save.invert); inv.toggled.connect(func(b): g.save.invert = b; g.invert = b); v.add_child(inv)
 	var fs = CheckBox.new(); fs.text = "Fullscreen"; fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
