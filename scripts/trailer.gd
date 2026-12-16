@@ -83,7 +83,15 @@ func _car(type: String, pos: Vector3, yaw: float, col = null):
 
 # ------------------------------------------------------------------ helpers for the real-map city
 func _sp(n: String) -> Vector3: return Vector3(float(M.world.spot[n][0]), 0, float(M.world.spot[n][1]))
-func _road(lat: float, lon: float) -> Vector3: return M.world.road_at(lat, lon)
+func _road(lat: float, lon: float, name_sub = "") -> Vector3:
+	if name_sub == "": return M.world.road_at(lat, lon)
+	var W = M.world; var p = W.ll(lat, lon); var best = p; var bd = 1e9
+	for ei in W.edges_near(p, 250.0):
+		var e = W.edges[ei]
+		if not (name_sub in str(W.roads[int(e.road)].name)): continue
+		var A = W.node_pos(int(e.a)); var d = W.edge_dir(e); var tt = clampf((p - A).dot(d), 0.0, float(e.len)); var q = A + d * tt
+		if q.distance_to(p) < bd: bd = q.distance_to(p); best = q
+	return best
 
 # ------------------------------------------------------------------ shots
 func _setup_aerial_dawn() -> void: _hour(7.1); st.nofade = true
@@ -94,7 +102,7 @@ func _shot_aerial_dawn(lt, u, dt) -> void:
 	_card("", "GAINESVILLE, FLORIDA"); small.modulate.a = _text_in(lt, 1.2, 4.4)
 
 func _setup_univ_ave() -> void:
-	_hour(8.3); st.a = _road(29.6519, -82.3460); st.b = _road(29.6519, -82.3330); st.d = (st.b - st.a).normalized()
+	_hour(8.3); st.a = _road(29.6519, -82.3460, "University Avenue"); st.b = _road(29.6519, -82.3330, "University Avenue"); st.d = (st.b - st.a).normalized()
 func _shot_univ_ave(lt, u, dt) -> void:
 	var side = Vector3(-st.d.z, 0, st.d.x)
 	var p = st.a + st.d * (lt * 11.0) + side * 2.0
@@ -136,7 +144,7 @@ func _lane(a: Vector3, b: Vector3) -> Dictionary:
 func _setup_chase_cam() -> void:
 	_hour(18.05); g.CH.laith.h.hide_model(true)
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; big.offset_right = 0; small.offset_right = 0
-	var L = _lane(_road(29.6505, -82.3389), _road(29.6300, -82.3389)); st.L = L
+	var L = _lane(_road(29.6505, -82.3389, "13th Street"), _road(29.6380, -82.3389, "13th Street")); st.L = L
 	st.car = _car("sports", L.a, atan2(L.d.x, L.d.z), Color(0.75, 0.03, 0.04)); st.car.linear_velocity = L.d * 30.0
 func _shot_chase_cam(lt, u, dt) -> void:
 	var c = st.car; var L = st.L
@@ -148,9 +156,9 @@ func _shot_chase_cam(lt, u, dt) -> void:
 
 func _setup_drift() -> void:
 	_clear_cars(); _hour(18.3)
-	var L = _lane(_road(29.6519, -82.3300), _road(29.6519, -82.3240)); st.L = L
+	var L = _lane(_road(29.6519, -82.3300, "University Avenue"), _road(29.6519, -82.3260, "University Avenue")); st.L = L
 	st.car = _car("sports", L.a, atan2(L.d.x, L.d.z), Color(0.75, 0.03, 0.04)); st.car.linear_velocity = L.d * 24.0
-	st.cam = L.a + L.d * 55.0 + Vector3(-L.d.z, 0, L.d.x) * 12.0 + Vector3(0, 1.1, 0)
+	st.cam = L.a + L.d * 48.0 + Vector3(-L.d.z, 0, L.d.x) * 4.5 + Vector3(0, 1.1, 0)
 func _shot_drift(lt, u, dt) -> void:
 	var c = st.car
 	c.throttle = 1.0
@@ -164,7 +172,7 @@ func _shot_drift(lt, u, dt) -> void:
 
 func _setup_police() -> void:
 	_clear_cars(); _hour(21.6)
-	var L = _lane(_road(29.6519, -82.3420), _road(29.6519, -82.3300)); st.L = L
+	var L = _lane(_road(29.6519, -82.3420, "University Avenue"), _road(29.6519, -82.3300, "University Avenue")); st.L = L
 	st.car = _car("sports", L.a + L.d * 18.0, atan2(L.d.x, L.d.z), Color(0.05, 0.05, 0.06)); st.car.linear_velocity = L.d * 32.0
 	st.cops = []
 	for i in 3:
@@ -180,8 +188,8 @@ func _shot_police(lt, u, dt) -> void:
 	else: _look(p - L.d * (12.0 - (lt - 2.6) * 2.0) + side * 8.0 + Vector3(0, 1.2, 0), p + L.d * 4.0 + Vector3(0, 0.8, 0))
 
 func _setup_shock() -> void:
-	_clear_cars(); _hour(21.0)
-	var c0 = _sp("plaza") + Vector3(0, 0, 4)
+	_clear_cars(); _hour(19.6)
+	var c0 = _road(29.6519, -82.3330, "University Avenue")
 	var h = g.CH.laith.h; h.hide_model(false); h.global_position = c0 + Vector3(0, 0.14, 0); h.yaw = 0.0
 	st.cars = []
 	for i in 5:
@@ -202,19 +210,19 @@ func _shot_shock(lt, u, dt) -> void:
 	elif lt > 1.25: fade.color = Color(0, 0, 0, fade.color.a)
 
 func _setup_boom() -> void:
-	_clear_cars(); g.CH.laith.h.hide_model(true); _hour(22.0)
-	var L = _lane(_road(29.6519, -82.3290), _road(29.6519, -82.3260)); st.L = L
+	_clear_cars(); g.CH.laith.h.hide_model(true); _hour(19.9)
+	var L = _lane(_road(29.6519, -82.3290, "University Avenue"), _road(29.6519, -82.3260, "University Avenue")); st.L = L
 	st.car = _car("sedan", L.a + L.d * 10.0, atan2(L.d.x, L.d.z)); st.car2 = _car("pickup", L.a + L.d * 18.0, atan2(L.d.x, L.d.z)); st.done = false
 func _shot_boom(lt, u, dt) -> void:
 	var L = st.L; var side = Vector3(-L.d.z, 0, L.d.x)
 	if lt > 0.8 and not st.done:
 		st.done = true; g.explode(st.car.global_position + Vector3(0, 0.6, 0), null)
 		st.car.damage(999)
-	_look(L.a - L.d * (u * 4.0) + side * 18.0 + Vector3(0, 1.6, 0), L.a + L.d * 12.0 + Vector3(0, 1.5, 0))
+	_look(L.a - L.d * (6.0 + u * 4.0) + side * 5.0 + Vector3(0, 1.6, 0), L.a + L.d * 12.0 + Vector3(0, 1.5, 0))
 
 func _setup_guns() -> void:
-	_clear_cars(); _hour(21.8)
-	var L = _lane(_road(29.6519, -82.3370), _road(29.6519, -82.3350)); st.L = L
+	_clear_cars(); _hour(19.3)
+	var L = _lane(_road(29.6519, -82.3370, "University Avenue"), _road(29.6519, -82.3350, "University Avenue")); st.L = L
 	var side = Vector3(-L.d.z, 0, L.d.x)
 	var h = g.CH.glenn.h; h.hide_model(false); h.global_position = L.a + side * 4.5 + Vector3(0, 0.16, 0); h.yaw = atan2(L.d.x, L.d.z); h.set_weapon("pistol"); h.aim = true
 	st.cop = _car("police", L.a + L.d * 20.0, atan2(-L.d.x, -L.d.z)); st.cop.siren_on = true; st.n = 0.0
@@ -226,8 +234,7 @@ func _shot_guns(lt, u, dt) -> void:
 		var mz = h.muzzle_pos(); var end = st.cop.global_position + Vector3(randf_range(-1.5, 1.5), randf_range(0.4, 1.4), randf_range(-1, 1))
 		g._tracer(mz, end); g._flash_light(mz, Color(1, 0.75, 0.4), 6.0, 0.06); g._emit("sparks", end, 6); st.cop.damage(3)
 	var p = h.global_position; var L = st.L; var side = Vector3(-L.d.z, 0, L.d.x)
-	if lt < 2.2: _look(p - L.d * 1.6 + side * 0.9 + Vector3(0, 1.75, 0), p + L.d * 6.0 + Vector3(0, 1.4, 0))
-	else: _look(p + L.d * 3.0 - side * 1.6 + Vector3(0, 1.2, 0), p + Vector3(0, 1.45, 0))
+	_look(p - L.d * (1.8 - u * 0.4) + side * 0.8 + Vector3(0, 1.75, 0), p + L.d * 8.0 + Vector3(0, 1.3, 0))
 
 # --- the backrooms
 func _br_level(n: int) -> void:
@@ -264,9 +271,14 @@ func _shot_pz_atrium(lt, u, dt) -> void:
 	var a = -0.9 + u * 0.9
 	_look(g.pz.PZ + Vector3(sin(a) * 15.0, 3.2 + u * 2.0, 4 - cos(a) * 15.0), g.pz.PZ + Vector3(0, 4.5, 6))
 	_card("GLENN'S MEGA PIZZAPLEX", "five nights · free roam · they move when you don't look", Color(1, 0.4, 0.9)); big.modulate.a = _text_in(lt, 0.4, 3.2); small.modulate.a = big.modulate.a
+func _ensure_pz() -> void:
+	if g.pz.mode == "" or g.pz.bots.is_empty():
+		_clear_cars(); g.CH.glenn.h.hide_model(true); g.CH.laith.h.hide_model(true)
+		_setup_pz_atrium()
 func _setup_pz_hall() -> void:
+	_ensure_pz()
 	var b = g.pz.bots[1] if g.pz.bots.size() > 1 else g.pz.bots[0]
-	st.b = b; b.n.visible = true; b.n.position = Vector3(-31, 0, 18); b.n.yaw = PI
+	st.b = b; b.n.visible = true; b.n.position = Vector3(-31, 0, 9); b.n.yaw = PI; b.n.set_eyes(10.0)
 	g.pz.flash_on = true
 func _shot_pz_hall(lt, u, dt) -> void:
 	var n = st.b.n; n.speed = 2.4 if lt > 0.6 else 0.0; n.position += Vector3(0, 0, -n.speed * dt); n.tick(dt, cam.global_position)
@@ -274,6 +286,7 @@ func _shot_pz_hall(lt, u, dt) -> void:
 	_look(p, g.pz.PZ + n.position + Vector3(0, 1.6, 0))
 	g.pz.flash.global_transform = cam.global_transform.translated_local(Vector3(0.18, -0.15, 0)); g.pz.flash.light_energy = 5.0 * (0.2 if randf() < 0.06 else 1.0)
 func _setup_pz_scare() -> void:
+	_ensure_pz()
 	st.nofade = true; g.pz.mode = "jumpscare"; g.pz.scare_bot = g.pz.bots[0]; g.pz.scare_t = 0.0; g.pz.bots[0].n.visible = true
 func _shot_pz_scare(lt, u, dt) -> void:
 	cam.global_position = g.pz.PZ + Vector3(0, 1.6, -6); cam.rotation = Vector3(0, PI, 0)
@@ -281,8 +294,10 @@ func _shot_pz_scare(lt, u, dt) -> void:
 	fade.color.a = 0.0 if lt < 1.15 else 1.0
 
 func _setup_boss() -> void:
+	_ensure_pz()
 	g.pz.mode = "night"; g.pz._start_night(5); g.mode = "title"; g.hud.visible = false; g.pz.ui.visible = false
 	g.pz.phase = 3; g.pz.boss.scale = Vector3.ONE * 3.6; g.pz.music.volume_db = -80
+	g.body.global_position = g.pz.PZ + Vector3(0, 0.3, 4); g.pz.boss.position = Vector3(0, 0, 15)
 	g.pz.atk_t = 0.3
 	var h = g.P.h; h.hide_model(false); h.set_weapon("rifle")
 func _shot_boss(lt, u, dt) -> void:

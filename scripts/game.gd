@@ -496,7 +496,7 @@ func on_car_impact(c, dv: float) -> void:
 func on_car_wrecked(c) -> void:
 	_emit("fire", c.global_position + Vector3(0, 1.0, 0), 1)
 	var t = get_tree().create_timer(5.0)
-	t.timeout.connect(func(): explode(c.global_position + Vector3(0, 0.6, 0), c))
+	t.timeout.connect(func(): if is_instance_valid(c) and c.is_inside_tree(): explode(c.global_position + Vector3(0, 0.6, 0), c))
 
 func explode(p: Vector3, src = null) -> void:
 	au.sfx("explosion", p, 6.0)
