@@ -47,8 +47,10 @@ void fragment() {
 		vec3 nm = vec3(0.5, 0.5, 1.0);
 		if (style <= 1) {
 			vec2 buv = vec2(UV.x, UV.y) * 0.42;
-			base = texture(brick_albedo, buv).rgb * wall * 1.7;
-			nm = texture(brick_normal, buv).rgb;
+			// brick detail fades to its average colour with distance (no grainy shimmer far away)
+			float fd = smoothstep(35.0, 120.0, length(wpos - CAMERA_POSITION_WORLD));
+			base = mix(texture(brick_albedo, buv).rgb, vec3(0.42, 0.25, 0.2), fd * 0.85) * wall * 1.7;
+			nm = mix(texture(brick_normal, buv).rgb, vec3(0.5, 0.5, 1.0), fd);
 		} else if (style == 8) {
 			// lap siding: 18 cm boards, each with a shadowed lower lip and slight per-board tint
 			float bw = 0.18; float sid = fract(UV.y / bw); float board = floor(UV.y / bw);

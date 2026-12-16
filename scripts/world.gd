@@ -72,7 +72,7 @@ func build() -> void:
 		M.shingle.albedo_texture = load("res://tex/pbr/RoofingTiles013A/albedo.jpg"); M.shingle.normal_texture = load("res://tex/pbr/RoofingTiles013A/normal.jpg"); M.shingle.normal_scale = 0.8
 		M.shingle.albedo_color = Color(1.35, 1.25, 1.2); M.shingle.uv1_scale = Vector3(0.3, 0.3, 0.3); M.shingle.roughness = 0.85
 	M.white = _std(Color(0.93, 0.91, 0.86), 0.7, 0.0)
-	M.brick = _std(Color(1, 1, 1), 0.9, 0.0); M.brick.albedo_texture = load("res://tex/brick_albedo.jpg"); M.brick.normal_enabled = true; M.brick.normal_texture = load("res://tex/brick_normal.jpg"); M.brick.uv1_triplanar = true; M.brick.uv1_scale = Vector3(0.4, 0.4, 0.4); M.brick.albedo_color = Color(1.25, 0.95, 0.85)
+	M.brick = _std(Color(1, 1, 1), 0.9, 0.0); M.brick.albedo_texture = load("res://tex/brick_albedo.jpg"); M.brick.normal_enabled = true; M.brick.normal_texture = load("res://tex/brick_normal.jpg"); M.brick.uv1_triplanar = true; M.brick.uv1_scale = Vector3(0.28, 0.28, 0.28); M.brick.albedo_color = Color(1.15, 0.9, 0.82); M.brick.normal_scale = 0.6
 	body_static = StaticBody3D.new(); body_static.name = "Static"
 	OSM = D.get("osm", false)
 	if D.has("bounds"): BX0 = float(D.bounds[0]); BZ0 = float(D.bounds[1]); BX1 = float(D.bounds[2]); BZ1 = float(D.bounds[3])
@@ -660,11 +660,19 @@ func _label(text: String, pos: Vector3, size: int, col: Color, rot_y = 0.0, px =
 	var l = Label3D.new(); l.text = text; l.font_size = size; l.pixel_size = px; l.modulate = col; l.outline_size = int(size / 8.0); l.outline_modulate = Color(0, 0, 0, 0.8)
 	l.position = pos; l.rotation.y = rot_y; l.shaded = false; l.double_sided = true; add_child(l); return l
 
+func _tower_mat() -> ShaderMaterial:
+	# brick that fades to flat colour with distance (the triplanar standard brick shimmered badly from afar)
+	var m = ShaderMaterial.new(); var sh = Shader.new()
+	sh.code = "shader_type spatial; uniform sampler2D a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform sampler2D n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; varying vec3 wp; varying vec3 wn; void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; wn = (MODEL_MATRIX * vec4(NORMAL,0.0)).xyz; } void fragment(){ vec2 uv = (abs(wn.x) > 0.5 ? wp.zy : wp.xy) * 0.42; float fd = smoothstep(30.0, 110.0, length(wp - CAMERA_POSITION_WORLD)); ALBEDO = mix(texture(a, uv).rgb, vec3(0.42, 0.25, 0.2), fd * 0.85) * vec3(1.15, 0.88, 0.8) * 1.6; NORMAL_MAP = mix(texture(n, uv).rgb, vec3(0.5,0.5,1.0), fd); ROUGHNESS = 0.9; }"
+	m.shader = sh; m.set_shader_parameter("a", load("res://tex/brick_albedo.jpg")); m.set_shader_parameter("n", load("res://tex/brick_normal.jpg"))
+	return m
+
 func _landmarks() -> void:
 	# Century Tower
 	var tx = float(spot.tower[0]) if OSM else -330.0; var tz = float(spot.tower[1]) if OSM else 110.0
 	tower_pos = Vector3(tx, 49.5, tz)
-	_mesh(_box(Vector3(8, 46, 8)), M.brick, Vector3(tx, 23, tz))
+	var tower_box = _mesh(_box(Vector3(8, 46, 8)), M.brick, Vector3(tx, 23, tz))
+	tower_box.material_override = _tower_mat()
 	_mesh(_box(Vector3(9.6, 7, 9.6)), M.white, Vector3(tx, 49.5, tz))
 	var cone = CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 6.2; cone.height = 12; cone.radial_segments = 4
 	_mesh(cone, _std(Color(0.35, 0.42, 0.45), 0.5, 0.4), Vector3(tx, 59, tz), Vector3(0, PI / 4, 0))
