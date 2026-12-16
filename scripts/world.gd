@@ -557,7 +557,7 @@ func _trees() -> void:
 		var key = "%s_%d_%d" % [t[2], floori(float(t[0]) / CH), floori(float(t[1]) / CH)]
 		if not groups.has(key): groups[key] = []
 		groups[key].append(t)
-		var cs = CollisionShape3D.new(); var cy = CylinderShape3D.new(); cy.radius = 0.45 * float(t[3]); cy.height = 6.0; cs.shape = cy
+		var cs = CollisionShape3D.new(); var cy = CylinderShape3D.new(); cy.radius = {"oak": 0.5, "palm": 0.24, "pine": 0.3}.get(t[2], 0.35) * float(t[3]); cy.height = 6.0; cs.shape = cy
 		cs.position = Vector3(float(t[0]), 3.0, float(t[1])); _sbody(cs.position).add_child(cs)
 	for key in groups:
 		var L: Array = groups[key]; var type: String = L[0][2]

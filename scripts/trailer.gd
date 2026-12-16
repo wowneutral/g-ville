@@ -64,6 +64,8 @@ func _process(_dt: float) -> void:
 	var edge = min(lt, st.dur - lt)
 	if not st.get("nofade", false): fade.color.a = clampf(1.0 - edge / 0.25, 0.0, 1.0) * 0.9
 	for who in g.CH: g.CH[who].h.tick(dt, cam.global_position)
+	for c in g.cars:
+		if c.has_meta("drv") and is_instance_valid(c.get_meta("drv")): c.get_meta("drv").tick(dt, cam.global_position)
 
 func _look(from: Vector3, to: Vector3) -> void:
 	cam.global_position = from; cam.look_at(to + Vector3(0.001, 0, 0.001))
@@ -79,6 +81,7 @@ func _hour(h: float) -> void: M.envc.sky.current_time = h
 
 func _car(type: String, pos: Vector3, yaw: float, col = null):
 	var c = g.spawn_car(type, pos, yaw, col); c.driver = null; c.npc = false; c.ai = null; c.add_headlights(); c.set_night(M.envc.night_amount())
+	M.ai.add_driver(c)
 	return c
 
 # ------------------------------------------------------------------ helpers for the real-map city
